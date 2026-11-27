@@ -112,6 +112,10 @@ struct LargeTextView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let canvas = scroll.documentView as? TextCanvasView else { return }
+        // 切换文件标签页前，把未上屏的输入法待选文本保留到原文档并结束组合态，避免串入新标签
+        if let previous = canvas.session, previous.id != session.id {
+            canvas.commitMarkedTextIfNeeded(into: previous)
+        }
         canvas.session = session
         canvas.store = store
         canvas.fontSize = fontSize
@@ -238,6 +242,27 @@ final class TextCanvasView: NSView {
     var visualLines: [VisualLine] = []
     private var layoutRevision: Int = -1
     private var layoutWidth: CGFloat = -1
+    private var layoutMarkedDocLine: Int? = nil
+    private var layoutMarkedCol: Int = -1
+    private var layoutMarkedText: String = ""
+
+    /// 当前正在进行的输入法待选组合词及其在文档行中的插入列
+    var activeMarkedSpan: (docLine: Int, col: Int, text: String)? {
+        guard let marked = markedText, !marked.isEmpty,
+              let session = session,
+              let firstCursor = session.cursors.first else { return nil }
+        let lineLen = session.file.lineText(at: firstCursor.line).count
+        let col = max(0, min(firstCursor.column, lineLen))
+        return (firstCursor.line, col, marked)
+    }
+
+    /// 返回用于排版展示的行文本：若该行正处于输入法待选状态，则将待选词临时拼入光标处参与软换行
+    private func displayLineText(for docLine: Int) -> String {
+        let base = session?.file.lineText(at: docLine) ?? ""
+        guard let m = activeMarkedSpan, m.docLine == docLine else { return base }
+        let idx = base.index(base.startIndex, offsetBy: min(m.col, base.count))
+        return String(base[..<idx]) + m.text + String(base[idx...])
+    }
     private var charWidthCache: [Character: CGFloat] = [:]
     private var cachedFont: NSFont?
     private var cachedFontSize: CGFloat = -1
@@ -245,9 +270,49 @@ final class TextCanvasView: NSView {
     private var layoutGeneration = 0
     private var layoutSessionID: String? = nil
     private var blinkTimer: Timer?
+    private var resignKeyObserver: NSObjectProtocol?
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let obs = resignKeyObserver {
+            NotificationCenter.default.removeObserver(obs)
+            resignKeyObserver = nil
+        }
+        if let win = window {
+            resignKeyObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification,
+                object: win,
+                queue: .main
+            ) { [weak self] _ in
+                self?.commitMarkedTextIfNeeded()
+            }
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        commitMarkedTextIfNeeded()
+        return super.resignFirstResponder()
+    }
+
+    /// 切换标签页、失焦或离开窗口时，将当前待选字符直接保留到原文档并退出输入法组合态
+    func commitMarkedTextIfNeeded(into targetSession: EditorSession? = nil) {
+        guard let pending = markedText, !pending.isEmpty else {
+            if markedText != nil {
+                markedText = nil
+                inputContext?.discardMarkedText()
+            }
+            return
+        }
+        let target = targetSession ?? session
+        markedText = nil
+        inputContext?.discardMarkedText()
+        target?.insert(pending, kind: .paste)
+        updateSize()
+        needsDisplay = true
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -261,6 +326,9 @@ final class TextCanvasView: NSView {
 
     deinit {
         blinkTimer?.invalidate()
+        if let obs = resignKeyObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
     }
 
     private func commonInit() {
@@ -284,8 +352,12 @@ final class TextCanvasView: NSView {
         guard let session = session, !isLayouting, !visualLines.isEmpty,
               let window = window, window.isKeyWindow else { return }
         let visible = visibleRect
-        for cursor in session.cursors {
-            let vp = visualPosition(for: cursor)
+        let activeMarked = activeMarkedSpan
+        for (idx, cursor) in session.cursors.enumerated() {
+            let displayCursor = (idx == 0 && activeMarked != nil && activeMarked!.docLine == cursor.line)
+                ? CursorPosition(line: cursor.line, column: activeMarked!.col + activeMarked!.text.count)
+                : cursor
+            let vp = visualPosition(for: displayCursor)
             let rect = NSRect(x: vp.x - 3, y: CGFloat(vp.visualIndex) * lineHeight, width: 8, height: lineHeight)
             if rect.intersects(visible) { setNeedsDisplay(rect) }
         }
@@ -536,6 +608,9 @@ final class TextCanvasView: NSView {
             layoutSessionID = session.id
             layoutWidth = -1
             layoutRevision = -1
+            layoutMarkedDocLine = nil
+            layoutMarkedCol = -1
+            layoutMarkedText = ""
             visualLines.removeAll()
             isLayouting = false
             layoutGeneration += 1
@@ -547,10 +622,32 @@ final class TextCanvasView: NSView {
         if available < 100 && layoutWidth < 0 { return }
         let w = wrapWidth
         let layoutMaxWidth: CGFloat = w < 0 ? CGFloat.greatestFiniteMagnitude : w
-        // 布局参数未变时不重建；异步布局进行中也保持不重启（宽度/revision 变化才重启）
-        if abs(layoutWidth - w) < 1 && layoutRevision == session.revision { return }
+        let curMarked = activeMarkedSpan
+        let markedChanged = (layoutMarkedDocLine != curMarked?.docLine)
+            || (layoutMarkedCol != (curMarked?.col ?? -1))
+            || (layoutMarkedText != (curMarked?.text ?? ""))
+
+        // 布局宽度与文档 revision 未变时，若仅输入法待选文本变化，局部 O(1) 重排受影响行以支持实时软换行
+        if abs(layoutWidth - w) < 1 && layoutRevision == session.revision {
+            if markedChanged && !isLayouting && !visualLines.isEmpty {
+                var dirtyDocLines: [Int] = []
+                if let oldLine = layoutMarkedDocLine { dirtyDocLines.append(oldLine) }
+                if let newLine = curMarked?.docLine, !dirtyDocLines.contains(newLine) { dirtyDocLines.append(newLine) }
+                layoutMarkedDocLine = curMarked?.docLine
+                layoutMarkedCol = curMarked?.col ?? -1
+                layoutMarkedText = curMarked?.text ?? ""
+                for docLine in dirtyDocLines.sorted(by: >) {
+                    relayoutSingleDocLine(docLine, maxWidth: layoutMaxWidth)
+                }
+                updateLongestLine()
+            }
+            return
+        }
         layoutWidth = w
         layoutRevision = session.revision
+        layoutMarkedDocLine = curMarked?.docLine
+        layoutMarkedCol = curMarked?.col ?? -1
+        layoutMarkedText = curMarked?.text ?? ""
         let totalLines = session.file.lineCount
         if totalLines <= asyncLayoutThreshold {
             buildLayoutSync(maxWidth: layoutMaxWidth, totalLines: totalLines)
@@ -568,7 +665,7 @@ final class TextCanvasView: NSView {
         var lines: [VisualLine] = []
         lines.reserveCapacity(totalLines)
         for line in 0..<totalLines {
-            lines.append(contentsOf: makeVisualLines(for: session?.file.lineText(at: line) ?? "",
+            lines.append(contentsOf: makeVisualLines(for: displayLineText(for: line),
                                                      docLine: line, maxWidth: maxWidth))
         }
         if lines.isEmpty {
@@ -577,6 +674,19 @@ final class TextCanvasView: NSView {
         visualLines = lines
         updateLongestLine()
         session?.loadProgress = nil
+    }
+
+    /// 局部重排单个文档行的视觉行（用于输入法待选词增减时的实时软换行，大文件也零卡顿）
+    private func relayoutSingleDocLine(_ docLine: Int, maxWidth: CGFloat) {
+        guard let session = session, docLine >= 0, docLine < session.file.lineCount else { return }
+        let start = lowerBound(ofDocLine: docLine)
+        guard start < visualLines.count, visualLines[start].docLine == docLine else { return }
+        var end = start
+        while end < visualLines.count, visualLines[end].docLine == docLine {
+            end += 1
+        }
+        let replacement = makeVisualLines(for: displayLineText(for: docLine), docLine: docLine, maxWidth: maxWidth)
+        visualLines.replaceSubrange(start..<end, with: replacement)
     }
 
     /// 后台异步构建视觉行（大文件），分批上报进度

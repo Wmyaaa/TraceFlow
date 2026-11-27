@@ -281,6 +281,8 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
     private weak var activeScrollView: NSScrollView? = nil
     private var wheelMonitor: Any?
     private var keyMonitor: Any?
+    private var globalClickMonitor: Any?
+    private var localClickMonitor: Any?
 
     /// 供 SwiftUI 视图接收面板内键盘事件（方向键 / Space 预览 / ⏎ 粘贴 / ⌘1~9 快速粘贴）
     var onPanelKeyEvent: ((NSEvent) -> Bool)?
@@ -417,6 +419,32 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
         isHorizontalScroll = flag
     }
 
+    /// 聚焦剪贴板搜索框时激活宿主应用输入上下文，避免 macOS 非激活面板下中文输入法候选条变空白
+    func activateForSearchInput() {
+        guard isVisible else { return }
+        suppressResignKeyUntil = Date().addingTimeInterval(0.25)
+        NSApp.activate(ignoringOtherApps: true)
+        panel?.orderFrontRegardless()
+        panel?.makeKeyAndOrderFront(nil)
+    }
+
+    private func isPointInsidePanelOrQuickLook(_ screenPoint: NSPoint) -> Bool {
+        if let p = panel, p.isVisible, p.frame.contains(screenPoint) { return true }
+        if let q = quickLookPanel, q.isVisible, q.frame.contains(screenPoint) { return true }
+        return false
+    }
+
+    private func isPanelOwnedWindow(_ win: NSWindow?) -> Bool {
+        guard let win else { return false }
+        if win === panel || win === quickLookPanel { return true }
+        if let children = panel?.childWindows, children.contains(where: { $0 === win }) { return true }
+        let cls = NSStringFromClass(type(of: win))
+        if cls.contains("Popover") || cls.contains("Menu") || cls.contains("StatusBar") || cls.contains("Candidate") {
+            return true
+        }
+        return false
+    }
+
     private func startMonitors() {
         stopMonitors()
         wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
@@ -439,13 +467,36 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
             }
             return event
         }
+        // 全局点击监听：通过 Menubar 或后台模式唤出后，点击桌面或其他应用窗口可立即收回面板
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, self.isVisible, !self.isPasting else { return }
+            if Date() < self.suppressResignKeyUntil { return }
+            if !self.isPointInsidePanelOrQuickLook(NSEvent.mouseLocation) {
+                DispatchQueue.main.async { [weak self] in
+                    self?.hide(restoreFocus: false)
+                }
+            }
+        }
+        // 本地点击监听：点击本应用其他窗口（如主编辑器窗口）时也立即收回剪贴板面板
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self, self.isVisible, !self.isPasting else { return event }
+            if Date() < self.suppressResignKeyUntil { return event }
+            if !self.isPanelOwnedWindow(event.window) && !self.isPointInsidePanelOrQuickLook(NSEvent.mouseLocation) {
+                self.hide(restoreFocus: false)
+            }
+            return event
+        }
     }
 
     private func stopMonitors() {
         if let m = wheelMonitor { NSEvent.removeMonitor(m) }
         if let k = keyMonitor { NSEvent.removeMonitor(k) }
+        if let g = globalClickMonitor { NSEvent.removeMonitor(g) }
+        if let l = localClickMonitor { NSEvent.removeMonitor(l) }
         wheelMonitor = nil
         keyMonitor = nil
+        globalClickMonitor = nil
+        localClickMonitor = nil
         stopSmoothScroll()
     }
 
@@ -458,10 +509,6 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
 
     private func applyScrollOriginX(_ x: CGFloat, in scroll: NSScrollView) {
         let clip = scroll.contentView
-        // 透明毛玻璃 NSPanel 上关闭 copiesOnScroll，避免 AppKit 复用上一帧脏像素造成残影
-        if clip.copiesOnScroll {
-            clip.copiesOnScroll = false
-        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         clip.setBoundsOrigin(NSPoint(x: x.rounded(), y: clip.bounds.origin.y))
@@ -813,6 +860,8 @@ struct FloatingPanelView: View {
     @AppStorage(SettingsKey.panelFollowGlobalTheme) private var followGlobalTheme = true
 
     @State private var query = ""
+    @State private var dbSearchResults: [ClipItem] = []
+    @State private var searchWorkItem: DispatchWorkItem?
     @State private var selectedID: String?
     @State private var quickLookItem: ClipItem?
     @State private var showWidthPopover = false
@@ -868,88 +917,144 @@ struct FloatingPanelView: View {
         AdaptivePanelPalette(isDark: effectiveDark)
     }
 
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var items: [ClipItem] {
-        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let matched = store.clips.filter { item in
-            keyword.isEmpty || item.searchable.contains(keyword)
+        if trimmedQuery.isEmpty {
+            return store.clips
         }
-        return Array(matched.prefix(60))
+        return dbSearchResults
+    }
+
+    private var headerCountText: String {
+        let total = max(store.db.clipCount(), items.count)
+        if trimmedQuery.isEmpty {
+            return "\(total) 条"
+        }
+        return "匹配 \(items.count) / \(total) 条"
+    }
+
+    private func runDatabaseSearch(for rawQuery: String) {
+        searchWorkItem?.cancel()
+        let keyword = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else {
+            dbSearchResults = []
+            return
+        }
+        let work = DispatchWorkItem {
+            let results = store.db.searchClips(query: keyword, limit: 200)
+            DispatchQueue.main.async {
+                guard query.trimmingCharacters(in: .whitespacesAndNewlines) == keyword else { return }
+                dbSearchResults = results
+                if let sel = selectedID, !results.contains(where: { $0.id == sel }) {
+                    selectedID = results.first?.id
+                } else if selectedID == nil {
+                    selectedID = results.first?.id
+                }
+            }
+        }
+        searchWorkItem = work
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.06, execute: work)
     }
 
     var body: some View {
-        let p = palette
-        VStack(spacing: 0) {
-            headerBar(p)
-            Rectangle().fill(p.divider).frame(height: 1)
+        panelChrome(mainContent(palette), palette: palette)
+    }
 
-            if items.isEmpty {
-                emptyState(p)
-            } else if isHorizontal {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: true) {
-                        LazyHStack(spacing: horizontalCardSpacing) {
-                            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                                cardView(item, index: index, palette: p)
-                                    .frame(width: currentCardWidth)
-                                    .id(item.id)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                    }
-                    .onChange(of: selectedID) { id in
-                        if let id { withAnimation(.easeOut(duration: 0.16)) { proxy.scrollTo(id) } }
-                    }
-                }
-            } else {
-                ScrollView(.vertical, showsIndicators: true) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: currentCardWidth), spacing: 12)], spacing: 12) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            cardView(item, index: index, palette: p)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                }
-            }
+    @ViewBuilder
+    private func mainContent(_ p: AdaptivePanelPalette) -> some View {
+        headerBar(p)
+        Rectangle().fill(p.divider).frame(height: 1)
 
-            Rectangle().fill(p.divider).frame(height: 1)
-            footerBar(p)
+        if items.isEmpty {
+            emptyState(p)
+        } else if isHorizontal {
+            horizontalScroller(p)
+        } else {
+            verticalGrid(p)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(p.drawerTint)
-        .overlay(alignment: .top) {
-            Rectangle().fill(p.drawerTopBorder).frame(height: 1)
-        }
-        .preferredColorScheme(effectiveColorScheme)
-        .onChange(of: quickLookItem) { item in
-            syncQuickLookPanel(for: item)
-        }
-        .onChange(of: appearanceRaw) { _ in
-            if let current = quickLookItem {
-                syncQuickLookPanel(for: current)
+
+        Rectangle().fill(p.divider).frame(height: 1)
+        footerBar(p)
+    }
+
+    private func horizontalScroller(_ p: AdaptivePanelPalette) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: true) {
+                LazyHStack(spacing: horizontalCardSpacing) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        cardView(item, index: index, palette: p)
+                            .frame(width: currentCardWidth)
+                            .id(item.id)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .onChange(of: selectedID) { id in
+                if let id { withAnimation(.easeOut(duration: 0.16)) { proxy.scrollTo(id) } }
             }
         }
-        .onAppear {
-            if selectedID == nil { selectedID = items.first?.id }
-            controller.setHorizontalScroll(isHorizontal)
-            controller.onQuickLookDismissed = {
-                if quickLookItem != nil {
-                    quickLookItem = nil
+    }
+
+    private func verticalGrid(_ p: AdaptivePanelPalette) -> some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: currentCardWidth), spacing: 12)], spacing: 12) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    cardView(item, index: index, palette: p)
                 }
             }
-            installKeyHandler()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .onChange(of: isHorizontal) { flag in
-            controller.setHorizontalScroll(flag)
-        }
-        .onChange(of: query) { _ in
-            if let sel = selectedID, !items.contains(where: { $0.id == sel }) {
-                selectedID = items.first?.id
-            } else if selectedID == nil {
-                selectedID = items.first?.id
+    }
+
+    private func panelChrome<V: View>(_ content: V, palette p: AdaptivePanelPalette) -> some View {
+        VStack(spacing: 0) { content }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(p.drawerTint)
+            .overlay(alignment: .top) {
+                Rectangle().fill(p.drawerTopBorder).frame(height: 1)
             }
-        }
+            .preferredColorScheme(effectiveColorScheme)
+            .onChange(of: quickLookItem) { item in
+                syncQuickLookPanel(for: item)
+            }
+            .onChange(of: appearanceRaw) { _ in
+                if let current = quickLookItem {
+                    syncQuickLookPanel(for: current)
+                }
+            }
+            .onAppear {
+                if selectedID == nil { selectedID = items.first?.id }
+                controller.setHorizontalScroll(isHorizontal)
+                controller.onQuickLookDismissed = {
+                    if quickLookItem != nil {
+                        quickLookItem = nil
+                    }
+                }
+                installKeyHandler()
+            }
+            .onChange(of: isHorizontal) { flag in
+                controller.setHorizontalScroll(flag)
+            }
+            .onChange(of: searchFocused) { focused in
+                if focused {
+                    controller.activateForSearchInput()
+                }
+            }
+            .onChange(of: query) { newQuery in
+                runDatabaseSearch(for: newQuery)
+                if newQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if let sel = selectedID, !store.clips.contains(where: { $0.id == sel }) {
+                        selectedID = store.clips.first?.id
+                    } else if selectedID == nil {
+                        selectedID = store.clips.first?.id
+                    }
+                }
+            }
     }
 
     // MARK: 顶栏（48px）
@@ -1008,7 +1113,7 @@ struct FloatingPanelView: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(p.controlBorder, lineWidth: 1))
             .frame(maxWidth: .infinity)
 
-            Text("\(items.count) 条")
+            Text(headerCountText)
                 .font(.system(size: 11.5, design: .monospaced))
                 .foregroundColor(p.secondaryText)
 

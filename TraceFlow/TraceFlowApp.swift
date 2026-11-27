@@ -419,11 +419,24 @@ final class MainWindowManager: NSObject, ObservableObject, NSWindowDelegate {
         guard let win = findLiveMainWindow() else { return }
         if win.styleMask.contains(.fullScreen) {
             win.toggleFullScreen(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
                 win.orderOut(nil)
+                self?.switchToAccessoryIfNoRegularWindowVisible()
             }
         } else {
             win.orderOut(nil)
+            switchToAccessoryIfNoRegularWindowVisible()
+        }
+    }
+
+    /// 当主窗口与设置窗口均关闭后，切为 .accessory 隐藏 Dock 图标，仅保留 Menubar 图标后台常驻
+    func switchToAccessoryIfNoRegularWindowVisible() {
+        DispatchQueue.main.async {
+            let mainVisible = self.retainedWindow?.isVisible ?? false
+            let settingsVisible = SettingsWindowManager.shared.currentWindow?.isVisible ?? false
+            if !mainVisible && !settingsVisible {
+                NSApp.setActivationPolicy(.accessory)
+            }
         }
     }
 
@@ -717,7 +730,7 @@ final class StatusBarController: NSObject {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             if let custom = NSImage(named: NSImage.Name("MenuBarIcon")) {
-                custom.isTemplate = true
+                custom.isTemplate = false
                 custom.size = NSSize(width: 18, height: 18)
                 button.image = custom
             } else {

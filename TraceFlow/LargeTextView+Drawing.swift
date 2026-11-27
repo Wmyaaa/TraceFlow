@@ -39,6 +39,9 @@ extension TextCanvasView {
             $0.end.line >= firstDocLine && $0.start.line <= lastDocLine
         }
 
+        // 输入法待选组合词已直接参与软换行布局，这里记录其在文档行中的字符范围用于高亮与下划线渲染
+        let activeMarked = activeMarkedSpan
+
         for visualIndex in first..<last {
             let vl = visualLines[visualIndex]
             let y = CGFloat(visualIndex) * lineHeight
@@ -95,6 +98,33 @@ extension TextCanvasView {
             }
 
             let attr = attributed(vl.text, line: vl.docLine, startCol: vl.startCol, font: mono)
+            // 若当前视觉行包含输入法待选词区间，先绘制待选词圆角高亮底框并为其添加下划线
+            if let m = activeMarked, vl.docLine == m.docLine {
+                let mStart = m.col
+                let mEnd = m.col + m.text.count
+                let ovStart = max(vl.startCol, mStart)
+                let ovEnd = min(vl.endCol, mEnd)
+                if ovEnd > ovStart {
+                    let localStart = ovStart - vl.startCol
+                    let localEnd = ovEnd - vl.startCol
+                    let sx = gutter + xOffset(for: localStart, in: vl.text)
+                    let ex = gutter + xOffset(for: localEnd, in: vl.text)
+                    let bgRect = NSRect(x: sx - 1, y: y + 1, width: max(2, ex - sx + 2), height: lineHeight - 2)
+                    let badgePath = NSBezierPath(roundedRect: bgRect, xRadius: 3, yRadius: 3)
+                    TFNS.selection.setFill()
+                    badgePath.fill()
+                    if let mutable = attr as? NSMutableAttributedString {
+                        let fromIdx = vl.text.index(vl.text.startIndex, offsetBy: localStart)
+                        let toIdx = vl.text.index(vl.text.startIndex, offsetBy: localEnd)
+                        let nsRange = NSRange(fromIdx..<toIdx, in: vl.text)
+                        mutable.addAttributes([
+                            .foregroundColor: TFNS.imeText,
+                            .underlineStyle: NSUnderlineStyle.single.rawValue,
+                            .underlineColor: TFNS.blue400
+                        ], range: nsRange)
+                    }
+                }
+            }
             if LineageAnchor.hasAnchor(vl.text) {
                 // 血缘胶囊行：普通文本 run 与内联胶囊交替绘制
                 for piece in pieces(of: vl.text) {
@@ -147,28 +177,20 @@ extension TextCanvasView {
                      TFNS.hairline)
         }
 
-        // 输入法候选区（marked text）：在第一个光标处绘制带下划线的组合文本
-        var markedAdvance: CGFloat = 0
-        if let marked = markedText, !marked.isEmpty, let firstCursor = session.cursors.first {
-            let vp = visualPosition(for: firstCursor)
-            let y = CGFloat(vp.visualIndex) * lineHeight
-            let markedAttrs: [NSAttributedString.Key: Any] = [
-                .font: mono,
-                .foregroundColor: TFNS.imeText,
-                .underlineStyle: NSUnderlineStyle.single.rawValue,
-                .underlineColor: TFNS.imeText
-            ]
-            (marked as NSString).draw(at: NSPoint(x: vp.x, y: y + textYOffset), withAttributes: markedAttrs)
-            markedAdvance = (marked as NSString).size(withAttributes: markedAttrs).width
-        }
 
-        // 光标：2px / blue-400 / animate-pulse
+
+        // 光标：2px / blue-400 / animate-pulse（输入法待选态下自动跟随待选词末尾折行）
         let color = TFNS.blue400.withAlphaComponent(cursorAlpha())
         for (index, cursor) in session.cursors.enumerated() {
-            let vp = visualPosition(for: cursor)
+            let displayCursor: CursorPosition = {
+                if index == 0, let m = activeMarked, m.docLine == cursor.line {
+                    return CursorPosition(line: cursor.line, column: m.col + m.text.count)
+                }
+                return cursor
+            }()
+            let vp = visualPosition(for: displayCursor)
             let y = CGFloat(vp.visualIndex) * lineHeight
-            let x = vp.x + (index == 0 ? markedAdvance : 0)
-            fillRect(NSRect(x: x, y: y + 1, width: 2, height: lineHeight - 2), color)
+            fillRect(NSRect(x: vp.x, y: y + 1, width: 2, height: lineHeight - 2), color)
         }
     }
 
@@ -406,7 +428,8 @@ extension TextCanvasView {
             .foregroundColor: palette.text
         ])
 
-        if store?.enableSyntaxHighlight ?? true {
+        let isMarkedLine = (activeMarkedSpan?.docLine == line)
+        if (store?.enableSyntaxHighlight ?? true) && !isMarkedLine {
             applyTokens(result, line: line, startCol: startCol, segment: source, font: font, session: session, palette: palette)
         }
 

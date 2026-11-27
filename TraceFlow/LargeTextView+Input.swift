@@ -11,6 +11,7 @@ extension TextCanvasView: NSTextInputClient {
 
     func handleMouseDown(with event: NSEvent) {
         guard let session = session else { return }
+        commitMarkedTextIfNeeded()
         window?.makeFirstResponder(self)
         clearHoverPill()
         let position = position(at: event)
@@ -324,13 +325,18 @@ extension TextCanvasView: NSTextInputClient {
     // MARK: NSTextInputClient
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-        if let plain = string as? String { markedText = plain }
-        else if let attributed = string as? NSAttributedString { markedText = attributed.string }
+        let next: String
+        if let plain = string as? String { next = plain }
+        else if let attributed = string as? NSAttributedString { next = attributed.string }
+        else { next = "" }
+        markedText = next.isEmpty ? nil : next
+        updateSize()
         needsDisplay = true
     }
 
     func unmarkText() {
         markedText = nil
+        updateSize()
         needsDisplay = true
     }
 
@@ -360,8 +366,15 @@ extension TextCanvasView: NSTextInputClient {
     func firstRect(forCharacterRange range: NSRange,
                    actualRange: NSRangePointer?) -> NSRect {
         guard let session = session, let cursor = session.cursors.first else { return .zero }
+        rebuildLayoutIfNeeded()
         guard !visualLines.isEmpty else { return .zero }
-        let vp = visualPosition(for: cursor)
+        let anchorCursor: CursorPosition = {
+            if let m = activeMarkedSpan, m.docLine == cursor.line {
+                return CursorPosition(line: cursor.line, column: m.col)
+            }
+            return cursor
+        }()
+        let vp = visualPosition(for: anchorCursor)
         let rect = NSRect(x: vp.x,
                           y: CGFloat(vp.visualIndex) * lineHeight,
                           width: 2, height: lineHeight)

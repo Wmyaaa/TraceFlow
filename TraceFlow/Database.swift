@@ -310,6 +310,10 @@ final class Database {
                 imported += 1
             }
             rawExec("COMMIT;")
+            if imported > 0 {
+                // 批量导入后立即刷入主库文件，避免 WAL 未合并导致主库文件大小无变化
+                rawExec("PRAGMA wal_checkpoint(TRUNCATE);")
+            }
             return (imported, skipped)
         }
     }
@@ -373,6 +377,34 @@ final class Database {
             var items: [ClipItem] = []
             rows("SELECT \(clipColumns) FROM Clipboard_Items ORDER BY created_at DESC LIMIT ? OFFSET ?",
                  [limit, offset]) { stmt in items.append(clip(from: stmt)) }
+            for i in items.indices { items[i].userTags = rawTags(for: items[i].id) }
+            return items
+        }
+    }
+
+    /// 全库 SQLite 关键词检索（覆盖正文、来源应用、Bundle ID、URL 及标签，不受内存分页条数限制）
+    func searchClips(query: String, limit: Int = 200) -> [ClipItem] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return fetchClips(limit: limit, offset: 0) }
+        let pattern = "%\(trimmed)%"
+        return queue.sync {
+            var items: [ClipItem] = []
+            rows("""
+                 SELECT \(clipColumns) FROM Clipboard_Items
+                 WHERE plain LIKE ? COLLATE NOCASE
+                    OR source_name LIKE ? COLLATE NOCASE
+                    OR source_bundle_id LIKE ? COLLATE NOCASE
+                    OR COALESCE(source_url, '') LIKE ? COLLATE NOCASE
+                    OR EXISTS (
+                        SELECT 1 FROM Item_Tags it
+                        WHERE it.item_id = Clipboard_Items.id
+                          AND it.tag_name LIKE ? COLLATE NOCASE
+                    )
+                 ORDER BY created_at DESC
+                 LIMIT ?
+                 """, [pattern, pattern, pattern, pattern, pattern, limit]) { stmt in
+                items.append(clip(from: stmt))
+            }
             for i in items.indices { items[i].userTags = rawTags(for: items[i].id) }
             return items
         }

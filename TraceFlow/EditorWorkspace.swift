@@ -302,12 +302,15 @@ struct EditorWorkspace: View {
             .frame(maxWidth: CGFloat(max(1, tabs.sessions.count)) * tabMaxWidth)
             .frame(height: 40)
 
-            // 「+」固定在滚动区之外，标签再多也始终可见
-            TabPlusButton { tabs.openNewUntitled() }
-
-            // 窗口拖动仅绑定在标签栏右侧空白区，避免 NSViewRepresentable 覆盖左侧折叠按钮
+            // 窗口拖动绑定在标签与右侧操作区之间的空白处
             WindowDragArea()
                 .frame(minWidth: 16, maxWidth: .infinity, maxHeight: .infinity)
+
+            // 「+」固定停靠在右侧操作区左侧，不随标签数量增减而左右移动
+            TabPlusButton { tabs.openNewUntitled() }
+                .fixedSize()
+                .layoutPriority(2)
+                .padding(.trailing, 8)
 
             HStack(spacing: 12) {
                 if tabs.active?.isDiagram != true {
