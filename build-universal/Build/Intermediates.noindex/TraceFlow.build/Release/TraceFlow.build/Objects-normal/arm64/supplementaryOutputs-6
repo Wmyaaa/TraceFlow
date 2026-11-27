@@ -1,0 +1,30 @@
+{
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/LargeFile.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeFile.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeFile.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeFile.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeFile.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeFile.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/LargeTextView+Drawing.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Drawing.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Drawing.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Drawing.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Drawing.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Drawing.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/LargeTextView+Input.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Input.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Input.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Input.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Input.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView+Input.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/LargeTextView.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/LargeTextView.swiftdeps"
+  }
+}

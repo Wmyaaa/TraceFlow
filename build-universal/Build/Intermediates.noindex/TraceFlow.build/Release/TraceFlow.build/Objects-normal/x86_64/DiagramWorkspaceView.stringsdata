@@ -1,0 +1,232 @@
+{
+  "source": "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/Diagrams/DiagramWorkspaceView.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "暂无剪贴板条目；复制任意内容后将自动出现在此，拖入画布即可建立血缘。",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 85
+        }
+      },
+      {
+        "comment": "",
+        "key": "#%@",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 166
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%%",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 299
+        }
+      },
+      {
+        "comment": "",
+        "key": "蓝点拖线松手 / 单击 选图元",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 331
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 332
+        }
+      },
+      {
+        "comment": "",
+        "key": "点选节点浮条秒切形状",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 333
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 334
+        }
+      },
+      {
+        "comment": "",
+        "key": "双击改字",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 335
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 336
+        }
+      },
+      {
+        "comment": "",
+        "key": "Space+拖 平移",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 337
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 338
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ 适配 · %@ 网格",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 339
+        }
+      },
+      {
+        "comment": "",
+        "key": "✦ 选择要生成的图元",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 403
+        }
+      },
+      {
+        "comment": "",
+        "key": "悬停预览落点",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 423
+        }
+      },
+      {
+        "comment": "",
+        "key": "1~6 / Esc",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 425
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 452
+        }
+      },
+      {
+        "comment": "",
+        "key": "切换为%@",
+        "location": {
+          "startingColumn": 44,
+          "startingLine": 488
+        }
+      },
+      {
+        "comment": "",
+        "key": "从左侧「元件库」拖入任意剪贴板条目到此节点即可建立血缘关联。",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 612
+        }
+      },
+      {
+        "comment": "",
+        "key": "🔗 %@",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 604
+        }
+      },
+      {
+        "comment": "",
+        "key": "例如：是 / 否 / 超时",
+        "location": {
+          "startingColumn": 27,
+          "startingLine": 625
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 23,
+          "startingLine": 728
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld 个节点 · %lld 条连线",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 747
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld 处血缘引用",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 751
+        }
+      },
+      {
+        "comment": "",
+        "key": "TFFLOW (JSON)",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 778
+        }
+      },
+      {
+        "comment": "",
+        "key": "撤销栈: %lld · %@",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 760
+        }
+      },
+      {
+        "comment": "",
+        "key": "网格吸附: %@",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 767
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%% · 适配",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 773
+        }
+      },
+      {
+        "comment": "",
+        "key": "持久化文件结构（%@）",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 806
+        }
+      }
+    ]
+  },
+  "version": 1
+}

@@ -1,0 +1,30 @@
+{
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/AppIconCache.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/AppIconCache.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/AppIconCache.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/AppIconCache.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/AppIconCache.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/AppIconCache.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/ClipMediaPreviewCache.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipMediaPreviewCache.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipMediaPreviewCache.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipMediaPreviewCache.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipMediaPreviewCache.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipMediaPreviewCache.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/Diagrams/DiagramModels.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/DiagramModels.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/DiagramModels.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/DiagramModels.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/DiagramModels.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/DiagramModels.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/HistoryImporter.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/HistoryImporter.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/HistoryImporter.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/HistoryImporter.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/HistoryImporter.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/HistoryImporter.swiftdeps"
+  }
+}

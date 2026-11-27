@@ -1,0 +1,616 @@
+{
+  "source": "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/EditorWorkspace.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "TraceFlow Editor",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 102
+        }
+      },
+      {
+        "comment": "",
+        "key": "按 ⌘T 或点击标签栏的 + 新建文档",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 105
+        }
+      },
+      {
+        "comment": "",
+        "key": "保存",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 146
+        }
+      },
+      {
+        "comment": "",
+        "key": "取消",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 147
+        }
+      },
+      {
+        "comment": "",
+        "key": "不保存",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 148
+        }
+      },
+      {
+        "comment": "",
+        "key": "保留我的修改",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 150
+        }
+      },
+      {
+        "comment": "",
+        "key": "重新加载",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 151
+        }
+      },
+      {
+        "comment": "",
+        "key": "另存为…",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 152
+        }
+      },
+      {
+        "comment": "",
+        "key": "全部保存",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 154
+        }
+      },
+      {
+        "comment": "",
+        "key": "取消",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 155
+        }
+      },
+      {
+        "comment": "",
+        "key": "全部不保存",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 156
+        }
+      },
+      {
+        "comment": "",
+        "key": "保留空白页",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 158
+        }
+      },
+      {
+        "comment": "",
+        "key": "取消",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 159
+        }
+      },
+      {
+        "comment": "",
+        "key": "关闭窗口",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 160
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 170
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 172
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 174
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 176
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 178
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 180
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 182
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 184
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 186
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 188
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 190
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 192
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 195
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 197
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 199
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 201
+        }
+      },
+      {
+        "comment": "",
+        "key": "折叠工作区（⌘B）",
+        "location": {
+          "startingColumn": 36,
+          "startingLine": 261
+        }
+      },
+      {
+        "comment": "",
+        "key": "展开工作区（⌘B）",
+        "location": {
+          "startingColumn": 66,
+          "startingLine": 261
+        }
+      },
+      {
+        "comment": "",
+        "key": "点击展开 / 收起结果列表",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 447
+        }
+      },
+      {
+        "comment": "",
+        "key": "关闭搜索栏",
+        "location": {
+          "startingColumn": 23,
+          "startingLine": 461
+        }
+      },
+      {
+        "comment": "",
+        "key": "×",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 457
+        }
+      },
+      {
+        "comment": "",
+        "key": "⌘G 下一个 · ⌘E 用选中内容查找",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 486
+        }
+      },
+      {
+        "comment": "",
+        "key": "文件",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 496
+        }
+      },
+      {
+        "comment": "",
+        "key": "排除",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 502
+        }
+      },
+      {
+        "comment": "",
+        "key": "正则错误：%@",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 521
+        }
+      },
+      {
+        "comment": "",
+        "key": "正在加载… %lld%%",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 592
+        }
+      },
+      {
+        "comment": "",
+        "key": " ",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 615
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld 处血缘引用",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 648
+        }
+      },
+      {
+        "comment": "",
+        "key": "检测到混合换行符（主导：%@），未改动行保存时按原字节保真。",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 758
+        }
+      },
+      {
+        "comment": "",
+        "key": "有未保存修改时，重新打开前会先确认。",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 798
+        }
+      },
+      {
+        "comment": "",
+        "key": "搜索语言",
+        "location": {
+          "startingColumn": 23,
+          "startingLine": 817
+        }
+      },
+      {
+        "comment": "",
+        "key": "共 %lld 行 · 可输入 行:列 如 3:12",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 882
+        }
+      },
+      {
+        "comment": "",
+        "key": "行 或 行:列",
+        "location": {
+          "startingColumn": 27,
+          "startingLine": 859
+        }
+      },
+      {
+        "comment": "",
+        "key": "跳转",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 870
+        }
+      },
+      {
+        "comment": "",
+        "key": "此文件混合了 %@ 与其他换行符，\n主导类型为 %@。统一后保存将整体改写。",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 941
+        }
+      },
+      {
+        "comment": "",
+        "key": "搜索历史或标签…",
+        "location": {
+          "startingColumn": 23,
+          "startingLine": 970
+        }
+      },
+      {
+        "comment": "",
+        "key": "引用剪贴板 / 标签",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 963
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ · %@",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 988
+        }
+      },
+      {
+        "comment": "",
+        "key": "已删除",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 1049
+        }
+      },
+      {
+        "comment": "",
+        "key": "文件不可写：保存时将另存为",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 1046
+        }
+      },
+      {
+        "comment": "",
+        "key": "关闭（有未保存的修改）",
+        "location": {
+          "startingColumn": 33,
+          "startingLine": 1125
+        }
+      },
+      {
+        "comment": "",
+        "key": "关闭标签页",
+        "location": {
+          "startingColumn": 71,
+          "startingLine": 1125
+        }
+      },
+      {
+        "comment": "",
+        "key": "关闭",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1080
+        }
+      },
+      {
+        "comment": "",
+        "key": "关闭其他标签页",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1081
+        }
+      },
+      {
+        "comment": "",
+        "key": "关闭右侧标签页",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1083
+        }
+      },
+      {
+        "comment": "",
+        "key": "关闭全部标签页",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1085
+        }
+      },
+      {
+        "comment": "",
+        "key": "保存",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1087
+        }
+      },
+      {
+        "comment": "",
+        "key": "重命名…",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1089
+        }
+      },
+      {
+        "comment": "",
+        "key": "在访达中显示",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1091
+        }
+      },
+      {
+        "comment": "",
+        "key": "在侧边栏中显示",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1092
+        }
+      },
+      {
+        "comment": "",
+        "key": "复制路径",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1096
+        }
+      },
+      {
+        "comment": "",
+        "key": "复制相对路径",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 1098
+        }
+      },
+      {
+        "comment": "",
+        "key": "复制文件名",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 1102
+        }
+      },
+      {
+        "comment": "",
+        "key": "新建标签页",
+        "location": {
+          "startingColumn": 19,
+          "startingLine": 1161
+        }
+      },
+      {
+        "comment": "",
+        "key": "搜索历史或标签…",
+        "location": {
+          "startingColumn": 23,
+          "startingLine": 1301
+        }
+      },
+      {
+        "comment": "",
+        "key": "引用剪贴板",
+        "location": {
+          "startingColumn": 23,
+          "startingLine": 1293
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ · %@",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 1326
+        }
+      },
+      {
+        "comment": "",
+        "key": "插入剪贴板内容（自动建立血缘绑定）",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 1363
+        }
+      },
+      {
+        "comment": "",
+        "key": "搜索…",
+        "location": {
+          "startingColumn": 23,
+          "startingLine": 1364
+        }
+      },
+      {
+        "comment": "",
+        "key": "取消",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 1379
+        }
+      },
+      {
+        "comment": "",
+        "key": "✓",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 1533
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 40,
+          "startingLine": 1533
+        }
+      }
+    ]
+  },
+  "version": 1
+}

@@ -1,0 +1,56 @@
+{
+  "source": "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/LineageGraph.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "尚无血缘关系",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 35
+        }
+      },
+      {
+        "comment": "",
+        "key": "在编辑器输入 @ 引用剪贴板，或使用「引用剪贴板」插入内容后，关系会自动生成。",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 36
+        }
+      },
+      {
+        "comment": "",
+        "key": "显示连线标签",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 71
+        }
+      },
+      {
+        "comment": "",
+        "key": "类型：%@ · 层级：%lld",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 139
+        }
+      },
+      {
+        "comment": "",
+        "key": "来源：%@ · %@",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 142
+        }
+      },
+      {
+        "comment": "",
+        "key": "关联 %lld 条血缘边",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 148
+        }
+      }
+    ]
+  },
+  "version": 1
+}

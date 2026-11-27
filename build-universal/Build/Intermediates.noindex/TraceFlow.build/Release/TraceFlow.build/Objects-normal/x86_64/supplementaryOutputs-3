@@ -1,0 +1,30 @@
+{
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/ClipboardMonitor.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipboardMonitor.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipboardMonitor.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipboardMonitor.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipboardMonitor.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/ClipboardMonitor.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/EncodingDetector.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/EncodingDetector.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/EncodingDetector.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/EncodingDetector.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/EncodingDetector.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/EncodingDetector.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/FloatingPanel.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/FloatingPanel.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/FloatingPanel.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/FloatingPanel.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/FloatingPanel.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/FloatingPanel.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/Permissions.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/Permissions.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/Permissions.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/Permissions.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/Permissions.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/x86_64/Permissions.swiftdeps"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/FileTree.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/FileTree.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/FileTree.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/FileTree.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/FileTree.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/FileTree.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/SettingsWindowManager.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SettingsWindowManager.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SettingsWindowManager.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SettingsWindowManager.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SettingsWindowManager.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SettingsWindowManager.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/SharedUI.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SharedUI.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SharedUI.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SharedUI.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SharedUI.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SharedUI.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/DerivedSources/GeneratedAssetSymbols.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/GeneratedAssetSymbols.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/GeneratedAssetSymbols.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftdeps"
+  }
+}

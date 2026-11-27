@@ -1,0 +1,30 @@
+{
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/Dialogs.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/Dialogs.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/Dialogs.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/Dialogs.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/Dialogs.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/Dialogs.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/DiskWatcher.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/DiskWatcher.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/DiskWatcher.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/DiskWatcher.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/DiskWatcher.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/DiskWatcher.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/SessionMinimap.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionMinimap.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionMinimap.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionMinimap.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionMinimap.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionMinimap.swiftdeps"
+  },
+  "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/SessionRecovery.swift" : {
+    "const-values" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionRecovery.swiftconstvalues",
+    "dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionRecovery.d",
+    "diagnostics" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionRecovery.dia",
+    "object" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionRecovery.o",
+    "swift-dependencies" : "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/build-universal/Build/Intermediates.noindex/TraceFlow.build/Release/TraceFlow.build/Objects-normal/arm64/SessionRecovery.swiftdeps"
+  }
+}

@@ -1,0 +1,269 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		BBBB00000000000000000011 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBB00000000000000000001 /* Models.swift */; };
+		BBBB00000000000000000012 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBB00000000000000000002 /* Store.swift */; };
+		BBBB00000000000000000013 /* ClipboardMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBB00000000000000000003 /* ClipboardMonitor.swift */; };
+		BBBB00000000000000000014 /* JotterApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBB00000000000000000004 /* JotterApp.swift */; };
+		BBBB00000000000000000015 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBB00000000000000000005 /* ContentView.swift */; };
+		BBBB00000000000000000016 /* ClipboardPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBB00000000000000000006 /* ClipboardPanel.swift */; };
+		BBBB00000000000000000017 /* EditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBB00000000000000000007 /* EditorView.swift */; };
+		DDDD00000000000000000001 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCC00000000000000000001 /* HotkeyManager.swift */; };
+		DDDD00000000000000000002 /* ClipboardPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCC00000000000000000002 /* ClipboardPanelController.swift */; };
+		DDDD00000000000000000003 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCC00000000000000000003 /* SettingsView.swift */; };
+		EEEE00000000000000000002 /* DebugLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCC00000000000000000004 /* DebugLog.swift */; };
+		EEEE00000000000000000003 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCC00000000000000000005 /* AppDelegate.swift */; };
+		FFFF00000000000000000001 /* ClipboardStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEEE00000000000000000001 /* ClipboardStyle.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		BBBB00000000000000000001 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		BBBB00000000000000000002 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		BBBB00000000000000000003 /* ClipboardMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardMonitor.swift; sourceTree = "<group>"; };
+		BBBB00000000000000000004 /* JotterApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JotterApp.swift; sourceTree = "<group>"; };
+		BBBB00000000000000000005 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		BBBB00000000000000000006 /* ClipboardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardPanel.swift; sourceTree = "<group>"; };
+		BBBB00000000000000000007 /* EditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorView.swift; sourceTree = "<group>"; };
+		CCCC00000000000000000001 /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
+		CCCC00000000000000000002 /* ClipboardPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardPanelController.swift; sourceTree = "<group>"; };
+		CCCC00000000000000000003 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		CCCC00000000000000000004 /* DebugLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLog.swift; sourceTree = "<group>"; };
+		CCCC00000000000000000005 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		EEEE00000000000000000001 /* ClipboardStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardStyle.swift; sourceTree = "<group>"; };
+		AAAA00000000000000000005 /* Jotter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Jotter.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		AAAA00000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AAAA00000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				AAAA00000000000000000003 /* Jotter */,
+				AAAA00000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AAAA00000000000000000003 /* Jotter */ = {
+			isa = PBXGroup;
+			children = (
+				BBBB00000000000000000001 /* Models.swift */,
+				BBBB00000000000000000002 /* Store.swift */,
+				BBBB00000000000000000003 /* ClipboardMonitor.swift */,
+				BBBB00000000000000000004 /* JotterApp.swift */,
+				BBBB00000000000000000005 /* ContentView.swift */,
+				BBBB00000000000000000006 /* ClipboardPanel.swift */,
+				BBBB00000000000000000007 /* EditorView.swift */,
+				CCCC00000000000000000001 /* HotkeyManager.swift */,
+				CCCC00000000000000000002 /* ClipboardPanelController.swift */,
+				CCCC00000000000000000003 /* SettingsView.swift */,
+				EEEE00000000000000000001 /* ClipboardStyle.swift */,
+				CCCC00000000000000000004 /* DebugLog.swift */,
+				CCCC00000000000000000005 /* AppDelegate.swift */,
+			);
+			path = Jotter;
+			sourceTree = "<group>";
+		};
+		AAAA00000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AAAA00000000000000000005 /* Jotter.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AAAA00000000000000000006 /* Jotter */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AAAA0000000000000000000B /* Build configuration list for PBXNativeTarget "Jotter" */;
+			buildPhases = (
+				AAAA00000000000000000007 /* Sources */,
+				AAAA00000000000000000008 /* Frameworks */,
+				AAAA00000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Jotter;
+			productName = Jotter;
+			productReference = AAAA00000000000000000005 /* Jotter.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AAAA00000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1400;
+				LastUpgradeCheck = 1400;
+				TargetAttributes = {
+					AAAA00000000000000000006 = {
+						CreatedOnToolsVersion = 14.2;
+					};
+				};
+			};
+			buildConfigurationList = AAAA0000000000000000000A /* Build configuration list for PBXProject "Jotter" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AAAA00000000000000000002;
+			productRefGroup = AAAA00000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AAAA00000000000000000006 /* Jotter */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AAAA00000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AAAA00000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BBBB00000000000000000011 /* Models.swift in Sources */,
+				BBBB00000000000000000012 /* Store.swift in Sources */,
+				BBBB00000000000000000013 /* ClipboardMonitor.swift in Sources */,
+				BBBB00000000000000000014 /* JotterApp.swift in Sources */,
+				BBBB00000000000000000015 /* ContentView.swift in Sources */,
+				BBBB00000000000000000016 /* ClipboardPanel.swift in Sources */,
+				BBBB00000000000000000017 /* EditorView.swift in Sources */,
+				DDDD00000000000000000001 /* HotkeyManager.swift in Sources */,
+				DDDD00000000000000000002 /* ClipboardPanelController.swift in Sources */,
+				DDDD00000000000000000003 /* SettingsView.swift in Sources */,
+				FFFF00000000000000000001 /* ClipboardStyle.swift in Sources */,
+				EEEE00000000000000000002 /* DebugLog.swift in Sources */,
+				EEEE00000000000000000003 /* AppDelegate.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AAAA0000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AAAA0000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		AAAA0000000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.Jotter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AAAA0000000000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.Jotter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AAAA0000000000000000000A /* Build configuration list for PBXProject "Jotter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AAAA0000000000000000000C /* Debug */,
+				AAAA0000000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AAAA0000000000000000000B /* Build configuration list for PBXNativeTarget "Jotter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AAAA0000000000000000000E /* Debug */,
+				AAAA0000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = AAAA00000000000000000001 /* Project object */;
+}

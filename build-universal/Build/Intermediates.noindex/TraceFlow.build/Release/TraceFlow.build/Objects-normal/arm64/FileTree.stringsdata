@@ -1,0 +1,264 @@
+{
+  "source": "/Users/ming/Desktop/Project/Mac/TraceFlow-gemini/TraceFlow-Flowchart/TraceFlow/FileTree.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "打开所选 %lld 个文件",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 350
+        }
+      },
+      {
+        "comment": "",
+        "key": "复制所选路径",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 352
+        }
+      },
+      {
+        "comment": "",
+        "key": "在访达中显示",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 355
+        }
+      },
+      {
+        "comment": "",
+        "key": "移到废纸篓（%lld 项）…",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 357
+        }
+      },
+      {
+        "comment": "",
+        "key": "取消选择",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 359
+        }
+      },
+      {
+        "comment": "",
+        "key": "折叠",
+        "location": {
+          "startingColumn": 54,
+          "startingLine": 361
+        }
+      },
+      {
+        "comment": "",
+        "key": "展开",
+        "location": {
+          "startingColumn": 65,
+          "startingLine": 361
+        }
+      },
+      {
+        "comment": "",
+        "key": "打开",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 363
+        }
+      },
+      {
+        "comment": "",
+        "key": "用默认应用打开",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 364
+        }
+      },
+      {
+        "comment": "",
+        "key": "新建文件…",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 368
+        }
+      },
+      {
+        "comment": "",
+        "key": "新建文件夹…",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 369
+        }
+      },
+      {
+        "comment": "",
+        "key": "在访达中显示",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 371
+        }
+      },
+      {
+        "comment": "",
+        "key": "在终端中打开",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 373
+        }
+      },
+      {
+        "comment": "",
+        "key": "复制路径",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 376
+        }
+      },
+      {
+        "comment": "",
+        "key": "复制相对路径",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 377
+        }
+      },
+      {
+        "comment": "",
+        "key": "复制文件名",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 380
+        }
+      },
+      {
+        "comment": "",
+        "key": "重命名…",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 383
+        }
+      },
+      {
+        "comment": "",
+        "key": "另存为…",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 385
+        }
+      },
+      {
+        "comment": "",
+        "key": "创建副本",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 386
+        }
+      },
+      {
+        "comment": "",
+        "key": "移到废纸篓…",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 388
+        }
+      },
+      {
+        "comment": "",
+        "key": "刷新",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 392
+        }
+      },
+      {
+        "comment": "",
+        "key": "全选",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 395
+        }
+      },
+      {
+        "comment": "",
+        "key": "新建文件…",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 402
+        }
+      },
+      {
+        "comment": "",
+        "key": "新建文件夹…",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 403
+        }
+      },
+      {
+        "comment": "",
+        "key": "在访达中显示工作区",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 405
+        }
+      },
+      {
+        "comment": "",
+        "key": "刷新",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 406
+        }
+      },
+      {
+        "comment": "",
+        "key": "全选",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 408
+        }
+      },
+      {
+        "comment": "",
+        "key": "取消选择",
+        "location": {
+          "startingColumn": 49,
+          "startingLine": 409
+        }
+      },
+      {
+        "comment": "",
+        "key": "TRACEFLOW",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 433
+        }
+      },
+      {
+        "comment": "",
+        "key": "打开文件夹",
+        "location": {
+          "startingColumn": 19,
+          "startingLine": 445
+        }
+      },
+      {
+        "comment": "",
+        "key": "尚未打开文件夹",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 458
+        }
+      },
+      {
+        "comment": "",
+        "key": "打开文件夹",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 459
+        }
+      }
+    ]
+  },
+  "version": 1
+}
