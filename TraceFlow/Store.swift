@@ -452,6 +452,21 @@ final class Store: ObservableObject {
         return URL(fileURLWithPath: doc.path)
     }
     
+    func logDiagnosticsSnapshot() {
+        DiagnosticsLogger.shared.logSystemSnapshot(
+            clipCount: db.clipCount(),
+            loadedCount: clips.count,
+            tagCount: tags.count,
+            docCount: documents.count,
+            edgeCount: edges.count,
+            themeMode: appThemeMode.rawValue,
+            wheelStep: wheelStep,
+            cardWidth: cardWidth,
+            capacityMode: capacityMode.rawValue,
+            storageDuration: storageDuration.rawValue
+        )
+    }
+
     func refreshOfflineStatus() {
         var offline = Set<String>()
         for item in clips where item.kind == .file || item.kind == .image {

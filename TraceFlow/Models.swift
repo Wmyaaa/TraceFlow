@@ -1,5 +1,7 @@
 import Foundation
 import SwiftUI
+import AppKit
+import os
 
 // MARK: - 基础枚举
 
@@ -269,11 +271,13 @@ enum AppPaths {
     static var documents: URL { root.appendingPathComponent("documents", isDirectory: true) }
     static var cache: URL { root.appendingPathComponent("cache", isDirectory: true) }
     static var appIcons: URL { root.appendingPathComponent("app-icons", isDirectory: true) }
+    static var logs: URL { root.appendingPathComponent("logs", isDirectory: true) }
+    static var debugLogFile: URL { logs.appendingPathComponent("traceflow-debug.log") }
     static var database: URL { root.appendingPathComponent("traceflow.sqlite") }
 
     static func ensure() {
         let fm = FileManager.default
-        [root, thumbnails, media, documents, cache, appIcons].forEach {
+        [root, thumbnails, media, documents, cache, appIcons, logs].forEach {
             try? fm.createDirectory(at: $0, withIntermediateDirectories: true)
         }
     }
@@ -337,6 +341,7 @@ enum SettingsKey {
     static let trimTrailingOnSave = "tf.trimTrailingOnSave"
     static let enableSyntaxHighlight = "tf.editor.enableSyntaxHighlight"
     static let editorColorScheme = "tf.editor.colorScheme"
+    static let enableDiagnosticsLog = "tf.diagnostics.enabled"
     static let diagramShowGrid = "tf.diagram.showGrid"
     static let diagramSnapToGrid = "tf.diagram.snapToGrid"
     static let diagramGridSize = "tf.diagram.gridSize"
@@ -507,10 +512,158 @@ struct HotKey: Codable, Equatable {
 
 func tfNewID() -> String { UUID().uuidString.uppercased() }
 
-func tfLog(_ message: @autoclosure () -> String) {
-    #if DEBUG
-    print("[TraceFlow] \(message())")
-    #endif
+func tfLog(_ message: @autoclosure () -> String, category: String = "APP", level: String = "INFO") {
+    let text = message()
+    DiagnosticsLogger.shared.log(text, category: category, level: level)
+}
+
+/// 生产与调试通用的结构化诊断日志器：同时写入本地轮转日志文件与 Apple Unified Logging (os.Logger)
+final class DiagnosticsLogger {
+    static let shared = DiagnosticsLogger()
+
+    private let queue = DispatchQueue(label: "com.traceflow.diagnostics", qos: .utility)
+    private let osLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.traceflow.app", category: "TraceFlow")
+    private let maxLogBytes: UInt64 = 5 * 1024 * 1024 // 5 MB 自动轮转
+    private let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        return f
+    }()
+
+    var isEnabled: Bool {
+        if UserDefaults.standard.object(forKey: SettingsKey.enableDiagnosticsLog) == nil {
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: SettingsKey.enableDiagnosticsLog)
+    }
+
+    var logFileURL: URL { AppPaths.debugLogFile }
+
+    func log(_ message: String, category: String = "APP", level: String = "INFO") {
+        let enabled = isEnabled
+        let ts = formatter.string(from: Date())
+        let line = "[\(ts)] [\(level)] [\(category)] \(message)"
+        #if DEBUG
+        print("[TraceFlow] \(line)")
+        #endif
+        guard enabled else { return }
+        osLogger.log("\(line, privacy: .public)")
+        queue.async { [weak self] in
+            self?.appendToFile(line + "\n")
+        }
+    }
+
+    func logSystemSnapshot(clipCount: Int, loadedCount: Int, tagCount: Int, docCount: Int, edgeCount: Int,
+                           themeMode: String, wheelStep: Int, cardWidth: Int, capacityMode: String, storageDuration: String) {
+        let pi = ProcessInfo.processInfo
+        let arch = currentArchitectureDescription()
+        let ramGB = String(format: "%.1f GB", Double(pi.physicalMemory) / 1_073_741_824.0)
+        let rssMB = String(format: "%.1f MB", currentProcessRSSMB())
+        let screensDesc = NSScreen.screens.enumerated().map { idx, s in
+            "S\(idx)(\(s.localizedName) \(Int(s.frame.width))x\(Int(s.frame.height))@\(s.backingScaleFactor)x vis=\(Int(s.visibleFrame.width))x\(Int(s.visibleFrame.height)))"
+        }.joined(separator: ", ")
+
+        let fm = FileManager.default
+        func fsize(_ url: URL) -> String {
+            guard let attrs = try? fm.attributesOfItem(atPath: url.path),
+                  let n = attrs[.size] as? NSNumber else { return "0 B" }
+            return Int(min(n.int64Value, Int64(Int.max))).tfBytes()
+        }
+        let dbPath = AppPaths.database
+        let walURL = URL(fileURLWithPath: dbPath.path + "-wal")
+        let shmURL = URL(fileURLWithPath: dbPath.path + "-shm")
+
+        let summary = """
+        === SYSTEM & RUNTIME SNAPSHOT ===
+        OS: \(pi.operatingSystemVersionString) | Arch: \(arch) | Cores: \(pi.processorCount) | RAM: \(ramGB) | RSS: \(rssMB)
+        Screens(\(NSScreen.screens.count)): \(screensDesc)
+        AppRoot: \(AppPaths.root.path) | Accessibility: \(Permissions.isTrusted)
+        SQLite: main=\(fsize(dbPath)), wal=\(fsize(walURL)), shm=\(fsize(shmURL))
+        DBCounts: clips=\(clipCount) (loaded=\(loadedCount)), tags=\(tagCount), docs=\(docCount), edges=\(edgeCount)
+        Prefs: theme=\(themeMode), wheelStep=\(wheelStep), cardWidth=\(cardWidth), cap=\(capacityMode), duration=\(storageDuration)
+        =================================
+        """
+        log(summary, category: "SYS", level: "INFO")
+    }
+
+    func logFileSizeText() -> String {
+        let url = logFileURL
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let n = attrs[.size] as? NSNumber else { return "0 B" }
+        return Int(min(n.int64Value, Int64(Int.max))).tfBytes()
+    }
+
+    func readTail(maxLines: Int = 250) -> String {
+        queue.sync {
+            guard let data = try? Data(contentsOf: logFileURL),
+                  let text = String(data: data, encoding: .utf8) else {
+                return "（暂无日志内容）"
+            }
+            let lines = text.components(separatedBy: .newlines)
+            return lines.suffix(maxLines).joined(separator: "\n")
+        }
+    }
+
+    func clear() {
+        queue.sync {
+            try? FileManager.default.removeItem(at: logFileURL)
+            let backup = URL(fileURLWithPath: logFileURL.path + ".1")
+            try? FileManager.default.removeItem(at: backup)
+        }
+        log("日志已手动清空", category: "SYS", level: "INFO")
+    }
+
+    private func appendToFile(_ text: String) {
+        AppPaths.ensure()
+        let url = logFileURL
+        let fm = FileManager.default
+        if let attrs = try? fm.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? NSNumber,
+           size.uint64Value > maxLogBytes {
+            let backup = URL(fileURLWithPath: url.path + ".1")
+            try? fm.removeItem(at: backup)
+            try? fm.moveItem(at: url, to: backup)
+        }
+        guard let data = text.data(using: .utf8) else { return }
+        if !fm.fileExists(atPath: url.path) {
+            fm.createFile(atPath: url.path, contents: data)
+            return
+        }
+        if let fh = try? FileHandle(forWritingTo: url) {
+            defer { try? fh.close() }
+            _ = try? fh.seekToEnd()
+            try? fh.write(contentsOf: data)
+        }
+    }
+
+    private func currentArchitectureDescription() -> String {
+        #if arch(arm64)
+        let native = "arm64"
+        #elseif arch(x86_64)
+        let native = "x86_64"
+        #else
+        let native = "unknown"
+        #endif
+        var ret: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        if sysctlbyname("sysctl.proc_translated", &ret, &size, nil, 0) == 0 && ret == 1 {
+            return "\(native) (Rosetta2)"
+        }
+        return native
+    }
+
+    private func currentProcessRSSMB() -> Double {
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) { ptr in
+            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else { return 0 }
+        return Double(info.resident_size) / 1_048_576.0
+    }
 }
 
 extension Date {

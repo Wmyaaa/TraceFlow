@@ -314,6 +314,8 @@ final class Database {
                 // 批量导入后立即刷入主库文件，避免 WAL 未合并导致主库文件大小无变化
                 rawExec("PRAGMA wal_checkpoint(TRUNCATE);")
             }
+            let totalAfter = scalar("SELECT COUNT(*) FROM Clipboard_Items")
+            tfLog("importClips done: imported=\(imported), skipped=\(skipped), totalInDB=\(totalAfter)", category: "DB")
             return (imported, skipped)
         }
     }
@@ -372,14 +374,18 @@ final class Database {
         rawSetTags(item.id, tags)
     }
 
-    func fetchClips(limit: Int = 2000, offset: Int = 0) -> [ClipItem] {
-        queue.sync {
+    func fetchClips(limit: Int = 200, offset: Int = 0) -> [ClipItem] {
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let result: [ClipItem] = queue.sync {
             var items: [ClipItem] = []
             rows("SELECT \(clipColumns) FROM Clipboard_Items ORDER BY created_at DESC LIMIT ? OFFSET ?",
                  [limit, offset]) { stmt in items.append(clip(from: stmt)) }
             for i in items.indices { items[i].userTags = rawTags(for: items[i].id) }
             return items
         }
+        let ms = String(format: "%.1f", (CFAbsoluteTimeGetCurrent() - t0) * 1000)
+        tfLog("fetchClips(limit=\(limit), offset=\(offset)) -> \(result.count) rows in \(ms)ms", category: "DB")
+        return result
     }
 
     /// 全库 SQLite 关键词检索（覆盖正文、来源应用、Bundle ID、URL 及标签，不受内存分页条数限制）
@@ -406,6 +412,7 @@ final class Database {
                 items.append(clip(from: stmt))
             }
             for i in items.indices { items[i].userTags = rawTags(for: items[i].id) }
+            tfLog("searchClips(len=\(trimmed.count), limit=\(limit)) -> \(items.count) rows", category: "DB")
             return items
         }
     }

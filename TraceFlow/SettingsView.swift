@@ -985,6 +985,7 @@ struct DrawingSettingsView: View {
 
 struct GeneralSettingsView: View {
     @EnvironmentObject var store: Store
+    @AppStorage(SettingsKey.enableDiagnosticsLog) private var diagnosticsLogEnabled = true
     @State private var trusted = Permissions.isTrusted
 
     var body: some View {
@@ -1053,6 +1054,46 @@ struct GeneralSettingsView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
                 }
+            }
+
+            TFSection(title: "诊断与日志") {
+                TFRow(label: "启用详细诊断日志",
+                      helper: "记录系统环境、SQLite 分页加载、剪贴板滚轮/回弹堆栈等运行日志，便于定位问题。") {
+                    TFSwitch(isOn: $diagnosticsLogEnabled)
+                }
+                TFRowDivider()
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Text("日志文件")
+                            .font(.system(size: 13))
+                            .foregroundColor(TFTheme.primary)
+                        Text(DiagnosticsLogger.shared.logFileSizeText())
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundColor(TFTheme.secondary)
+                        Spacer()
+                        TFButton(title: "在访达中显示") {
+                            AppPaths.ensure()
+                            store.logDiagnosticsSnapshot()
+                            NSWorkspace.shared.activateFileViewerSelecting([DiagnosticsLogger.shared.logFileURL])
+                        }
+                        TFButton(title: "复制最新日志") {
+                            store.logDiagnosticsSnapshot()
+                            let tail = DiagnosticsLogger.shared.readTail(maxLines: 300)
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(tail, forType: .string)
+                        }
+                        TFButton(title: "清空") {
+                            DiagnosticsLogger.shared.clear()
+                        }
+                    }
+                    Text(DiagnosticsLogger.shared.logFileURL.path)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundColor(TFTheme.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             }
 
             TFSection(title: "关于") {
