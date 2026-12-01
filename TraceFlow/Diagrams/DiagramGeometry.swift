@@ -11,6 +11,10 @@ struct AlignmentGuideResult {
     let guides: [(CGPoint, CGPoint)]
 }
 
+enum ResizeHandle: CaseIterable, Equatable {
+    case topLeft, topRight, bottomLeft, bottomRight
+}
+
 enum DiagramGeometry {
     static func snap(_ value: CGFloat, enabled: Bool, gridSize: Int) -> CGFloat {
         guard enabled, gridSize > 1 else { return value.rounded() }
@@ -57,65 +61,144 @@ enum DiagramGeometry {
                        y: snap(ny, enabled: snapToGrid, gridSize: gridSize))
     }
 
+    /// 检测线段 (a, b) 是否穿过给定矩形（略微内缩 1pt 避免端口贴边误判）
+    static func segmentIntersectsRect(_ a: CGPoint, _ b: CGPoint, _ rect: CGRect) -> Bool {
+        let r = rect.insetBy(dx: 1.5, dy: 1.5)
+        guard r.width > 0, r.height > 0 else { return false }
+        let minX = min(a.x, b.x), maxX = max(a.x, b.x)
+        let minY = min(a.y, b.y), maxY = max(a.y, b.y)
+        if maxX < r.minX || minX > r.maxX || maxY < r.minY || minY > r.maxY { return false }
+        if r.contains(a) || r.contains(b) { return true }
+        let dx = b.x - a.x, dy = b.y - a.y
+        var t0: CGFloat = 0, t1: CGFloat = 1
+        let checks: [(CGFloat, CGFloat)] = [
+            (-dx, a.x - r.minX), (dx, r.maxX - a.x),
+            (-dy, a.y - r.minY), (dy, r.maxY - a.y)
+        ]
+        for (p, q) in checks {
+            if abs(p) < 0.0001 {
+                if q < 0 { return false }
+            } else {
+                let t = q / p
+                if p < 0 {
+                    if t > t1 { return false }
+                    if t > t0 { t0 = t }
+                } else {
+                    if t < t0 { return false }
+                    if t < t1 { t1 = t }
+                }
+            }
+        }
+        return t0 <= t1
+    }
+
     static func computeEdgeGeometry(fromRect: CGRect, fromPort: FlowPort,
                                     toRect: CGRect, toPort: FlowPort,
-                                    routing: FlowEdgeRouting) -> EdgeRouteGeometry {
+                                    routing: FlowEdgeRouting,
+                                    obstacles: [CGRect] = []) -> EdgeRouteGeometry {
         let p1 = portPoint(of: fromRect, port: fromPort)
         let p2 = portPoint(of: toRect, port: toPort)
+        let straightMid = CGPoint(x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2)
         if routing == .straight {
-            return EdgeRouteGeometry(points: [p1, p2], labelPosition: CGPoint(x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2))
+            return EdgeRouteGeometry(points: [p1, p2], labelPosition: straightMid)
         }
+
         let d1 = portDirection(fromPort), d2 = portDirection(toPort)
-        let pad: CGFloat = 26
-        let s1 = CGPoint(x: p1.x + d1.dx * pad, y: p1.y + d1.dy * pad)
-        let s2 = CGPoint(x: p2.x + d2.dx * pad, y: p2.y + d2.dy * pad)
-        var pts: [CGPoint] = [p1, s1]
+        let dx = p2.x - p1.x, dy = p2.y - p1.y
+        let dist = hypot(dx, dy)
         let isH1 = (d1.dx != 0), isH2 = (d2.dx != 0)
 
+        // 1. 极近距离（如两图元间距仅 1px~18px）直接两点一线，绝不打结绕圈
+        let directBlocked = obstacles.contains { segmentIntersectsRect(p1, p2, $0) }
+        if dist <= 18 && !directBlocked {
+            return EdgeRouteGeometry(points: [p1, p2], labelPosition: straightMid)
+        }
+
+        // 2. 顺流且近似平行（夹角 <= 12° 或横向/纵向偏差 <= 12pt）且不穿过其他图元 -> 直接画直线
         if !isH1 && !isH2 {
-            let sameFlow = (d1.dy > 0 && d2.dy < 0 && s2.y >= s1.y) || (d1.dy < 0 && d2.dy > 0 && s2.y <= s1.y)
-            if abs(p1.x - p2.x) < 2 && sameFlow { pts = [p1, p2] }
-            else if sameFlow {
-                let midY = (s1.y + s2.y) / 2
-                pts.append(contentsOf: [CGPoint(x: s1.x, y: midY), CGPoint(x: s2.x, y: midY), s2, p2])
-            } else {
-                let sideX = (p1.x <= p2.x) ? max(fromRect.maxX, toRect.maxX) + 34 : min(fromRect.minX, toRect.minX) - 34
-                pts.append(contentsOf: [CGPoint(x: sideX, y: s1.y), CGPoint(x: sideX, y: s2.y), s2, p2])
+            let forward = (d1.dy > 0 && d2.dy < 0 && p2.y >= p1.y) || (d1.dy < 0 && d2.dy > 0 && p2.y <= p1.y)
+            let axial = abs(dy), lateral = abs(dx)
+            if forward && !directBlocked && (lateral <= 12 || atan2(lateral, max(1, axial)) <= 0.21) {
+                return EdgeRouteGeometry(points: [p1, p2], labelPosition: straightMid)
             }
+            if forward {
+                let pad = min(20, max(4, axial * 0.35))
+                let s1 = CGPoint(x: p1.x, y: p1.y + d1.dy * pad)
+                let s2 = CGPoint(x: p2.x, y: p2.y + d2.dy * pad)
+                let midY = (p1.y + p2.y) / 2
+                let pts = [p1, s1, CGPoint(x: p1.x, y: midY), CGPoint(x: p2.x, y: midY), s2, p2]
+                return finalizeEdgePoints(pts, fallback: (p1, p2))
+            }
+            let pad: CGFloat = 20
+            let s1 = CGPoint(x: p1.x, y: p1.y + d1.dy * pad)
+            let s2 = CGPoint(x: p2.x, y: p2.y + d2.dy * pad)
+            let sideX = (p1.x <= p2.x) ? max(fromRect.maxX, toRect.maxX) + 30 : min(fromRect.minX, toRect.minX) - 30
+            return finalizeEdgePoints([p1, s1, CGPoint(x: sideX, y: s1.y), CGPoint(x: sideX, y: s2.y), s2, p2], fallback: (p1, p2))
         } else if isH1 && isH2 {
-            let sameFlow = (d1.dx > 0 && d2.dx < 0 && s2.x >= s1.x) || (d1.dx < 0 && d2.dx > 0 && s2.x <= s1.x)
-            if abs(p1.y - p2.y) < 2 && sameFlow { pts = [p1, p2] }
-            else if sameFlow {
-                let midX = (s1.x + s2.x) / 2
-                pts.append(contentsOf: [CGPoint(x: midX, y: s1.y), CGPoint(x: midX, y: s2.y), s2, p2])
-            } else {
-                let sideY = min(fromRect.minY, toRect.minY) - 32
-                pts.append(contentsOf: [CGPoint(x: s1.x, y: sideY), CGPoint(x: s2.x, y: sideY), s2, p2])
+            let forward = (d1.dx > 0 && d2.dx < 0 && p2.x >= p1.x) || (d1.dx < 0 && d2.dx > 0 && p2.x <= p1.x)
+            let axial = abs(dx), lateral = abs(dy)
+            if forward && !directBlocked && (lateral <= 12 || atan2(lateral, max(1, axial)) <= 0.21) {
+                return EdgeRouteGeometry(points: [p1, p2], labelPosition: straightMid)
             }
+            if forward {
+                let pad = min(20, max(4, axial * 0.35))
+                let s1 = CGPoint(x: p1.x + d1.dx * pad, y: p1.y)
+                let s2 = CGPoint(x: p2.x + d2.dx * pad, y: p2.y)
+                let midX = (p1.x + p2.x) / 2
+                let pts = [p1, s1, CGPoint(x: midX, y: p1.y), CGPoint(x: midX, y: p2.y), s2, p2]
+                return finalizeEdgePoints(pts, fallback: (p1, p2))
+            }
+            let pad: CGFloat = 20
+            let s1 = CGPoint(x: p1.x + d1.dx * pad, y: p1.y)
+            let s2 = CGPoint(x: p2.x + d2.dx * pad, y: p2.y)
+            let sideY = min(fromRect.minY, toRect.minY) - 28
+            return finalizeEdgePoints([p1, s1, CGPoint(x: s1.x, y: sideY), CGPoint(x: s2.x, y: sideY), s2, p2], fallback: (p1, p2))
         } else if isH1 && !isH2 {
+            let padX = min(20, max(6, abs(dx) * 0.35))
+            let padY = min(20, max(6, abs(dy) * 0.35))
+            let s1 = CGPoint(x: p1.x + d1.dx * padX, y: p1.y)
+            let s2 = CGPoint(x: p2.x, y: p2.y + d2.dy * padY)
             let corner = CGPoint(x: s2.x, y: s1.y)
             if (d1.dx > 0 ? corner.x >= s1.x - 4 : corner.x <= s1.x + 4) {
-                pts.append(contentsOf: [corner, s2, p2])
+                return finalizeEdgePoints([p1, s1, corner, s2, p2], fallback: (p1, p2))
             } else {
                 let midY = (s1.y + s2.y) / 2
-                pts.append(contentsOf: [CGPoint(x: s1.x, y: midY), CGPoint(x: s2.x, y: midY), s2, p2])
+                return finalizeEdgePoints([p1, s1, CGPoint(x: s1.x, y: midY), CGPoint(x: s2.x, y: midY), s2, p2], fallback: (p1, p2))
             }
         } else {
+            let padY = min(20, max(6, abs(dy) * 0.35))
+            let padX = min(20, max(6, abs(dx) * 0.35))
+            let s1 = CGPoint(x: p1.x, y: p1.y + d1.dy * padY)
+            let s2 = CGPoint(x: p2.x + d2.dx * padX, y: p2.y)
             let corner = CGPoint(x: s1.x, y: s2.y)
             if (d1.dy > 0 ? corner.y >= s1.y - 4 : corner.y <= s1.y + 4) {
-                pts.append(contentsOf: [corner, s2, p2])
+                return finalizeEdgePoints([p1, s1, corner, s2, p2], fallback: (p1, p2))
             } else {
                 let midX = (s1.x + s2.x) / 2
-                pts.append(contentsOf: [CGPoint(x: midX, y: s1.y), CGPoint(x: midX, y: s2.y), s2, p2])
+                return finalizeEdgePoints([p1, s1, CGPoint(x: midX, y: s1.y), CGPoint(x: midX, y: s2.y), s2, p2], fallback: (p1, p2))
             }
         }
+    }
+
+    private static func finalizeEdgePoints(_ pts: [CGPoint], fallback: (CGPoint, CGPoint)) -> EdgeRouteGeometry {
         var clean: [CGPoint] = []
         for pt in pts {
             if let last = clean.last, hypot(pt.x - last.x, pt.y - last.y) <= 0.5 { continue }
             clean.append(pt)
         }
-        if clean.count < 2 { clean = [p1, p2] }
-        return EdgeRouteGeometry(points: clean, labelPosition: polylineMidpoint(clean))
+        // 移除共线中间点，保持折线简洁
+        var simplified: [CGPoint] = []
+        for pt in clean {
+            while simplified.count >= 2 {
+                let a = simplified[simplified.count - 2], b = simplified[simplified.count - 1]
+                let collinearX = abs(a.x - b.x) < 0.5 && abs(b.x - pt.x) < 0.5
+                let collinearY = abs(a.y - b.y) < 0.5 && abs(b.y - pt.y) < 0.5
+                if collinearX || collinearY { simplified.removeLast() } else { break }
+            }
+            simplified.append(pt)
+        }
+        if simplified.count < 2 { simplified = [fallback.0, fallback.1] }
+        return EdgeRouteGeometry(points: simplified, labelPosition: polylineMidpoint(simplified))
     }
 
     static func computeTempEdgePoints(fromNode: FlowNode, fromPort: FlowPort, toPoint: CGPoint) -> [CGPoint] {
@@ -182,7 +265,34 @@ enum DiagramGeometry {
     }
 
     static func hitTestNode(at point: CGPoint, in nodes: [FlowNode]) -> FlowNode? {
-        nodes.reversed().first { $0.rect.contains(point) }
+        nodes.reversed().first { node in
+            let r = node.rect
+            guard r.contains(point) else { return false }
+            if node.shape == .decision {
+                // 精确菱形命中检测，释放四个空白角区域以免拦截靠近判断框的连线点击
+                let dx = abs(point.x - r.midX) / max(1, r.width / 2)
+                let dy = abs(point.y - r.midY) / max(1, r.height / 2)
+                return (dx + dy) <= 1.04
+            }
+            return true
+        }
+    }
+
+    static func resizeHandlePoint(of rect: CGRect, handle: ResizeHandle) -> CGPoint {
+        switch handle {
+        case .topLeft: return CGPoint(x: rect.minX, y: rect.minY)
+        case .topRight: return CGPoint(x: rect.maxX, y: rect.minY)
+        case .bottomLeft: return CGPoint(x: rect.minX, y: rect.maxY)
+        case .bottomRight: return CGPoint(x: rect.maxX, y: rect.maxY)
+        }
+    }
+
+    static func hitTestResizeHandle(at point: CGPoint, node: FlowNode, radius: CGFloat = 8) -> ResizeHandle? {
+        for h in ResizeHandle.allCases {
+            let pt = resizeHandlePoint(of: node.rect, handle: h)
+            if hypot(pt.x - point.x, pt.y - point.y) <= radius { return h }
+        }
+        return nil
     }
     static func lineageBadgeRect(for node: FlowNode) -> CGRect {
         CGRect(x: node.x + node.w - 42, y: node.y - 11, width: 46, height: 18)
@@ -200,14 +310,21 @@ enum DiagramGeometry {
         }
         return best.map { ($0.0, $0.1) }
     }
-    static func hitTestEdge(at point: CGPoint, nodes: [FlowNode], edges: [FlowEdge], tolerance: CGFloat = 9) -> (edge: FlowEdge, labelPos: CGPoint)? {
+    static func hitTestEdge(at point: CGPoint, nodes: [FlowNode], edges: [FlowEdge],
+                            selectedEdgeID: String? = nil, tolerance: CGFloat = 10) -> (edge: FlowEdge, labelPos: CGPoint)? {
         let map = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0) })
         for edge in edges.reversed() {
             guard let fn = map[edge.from], let tn = map[edge.to] else { continue }
-            let geom = computeEdgeGeometry(fromRect: fn.rect, fromPort: edge.fromPort, toRect: tn.rect, toPort: edge.toPort, routing: edge.routing)
-            if !edge.label.trimmingCharacters(in: .whitespaces).isEmpty {
-                let w = max(28, CGFloat(edge.label.count) * 11 + 14)
-                if CGRect(x: geom.labelPosition.x - w / 2, y: geom.labelPosition.y - 10, width: w, height: 20).contains(point) {
+            let obstacles = nodes.filter { $0.id != edge.from && $0.id != edge.to }.map(\.rect)
+            let geom = computeEdgeGeometry(fromRect: fn.rect, fromPort: edge.fromPort, toRect: tn.rect, toPort: edge.toPort, routing: edge.routing, obstacles: obstacles)
+            let trimmed = edge.label.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty {
+                let w = max(32, CGFloat(trimmed.count) * 11 + 16)
+                if CGRect(x: geom.labelPosition.x - w / 2, y: geom.labelPosition.y - 11, width: w, height: 22).contains(point) {
+                    return (edge, geom.labelPosition)
+                }
+            } else if selectedEdgeID == edge.id {
+                if CGRect(x: geom.labelPosition.x - 42, y: geom.labelPosition.y - 11, width: 84, height: 22).contains(point) {
                     return (edge, geom.labelPosition)
                 }
             }

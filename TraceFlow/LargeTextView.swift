@@ -107,16 +107,32 @@ struct LargeTextView: NSViewRepresentable {
         context.coordinator.scrollView = scroll
         context.coordinator.canvas = canvas
         context.coordinator.observeScroll(of: scroll)
+        // 从画图标签或空白页切换到文本编辑时立即聚焦画布，无需再次点击即可输入
+        DispatchQueue.main.async { [weak canvas] in
+            guard let canvas, let win = canvas.window, win.isKeyWindow else { return }
+            if !(win.firstResponder is NSTextView) {
+                win.makeFirstResponder(canvas)
+            }
+        }
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let canvas = scroll.documentView as? TextCanvasView else { return }
         // 切换文件标签页前，把未上屏的输入法待选文本保留到原文档并结束组合态，避免串入新标签
+        let didSwitchSession = (canvas.session?.id != session.id)
         if let previous = canvas.session, previous.id != session.id {
             canvas.commitMarkedTextIfNeeded(into: previous)
         }
         canvas.session = session
+        if didSwitchSession {
+            DispatchQueue.main.async { [weak canvas] in
+                guard let canvas, let win = canvas.window, win.isKeyWindow else { return }
+                if !(win.firstResponder is NSTextView) {
+                    win.makeFirstResponder(canvas)
+                }
+            }
+        }
         canvas.store = store
         canvas.fontSize = fontSize
         canvas.onRightClick = onRightClick

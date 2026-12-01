@@ -277,8 +277,22 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
     private var suppressResignKeyUntil: Date = .distantPast
     private var targetScrollX: CGFloat? = nil
     private var smoothScrollTimer: Timer? = nil
+    private var isMappingVerticalScroll: Bool = false
     private var lastScrollTickTime: CFTimeInterval = 0
     private weak var activeScrollView: NSScrollView? = nil
+    private weak var observedScrollView: NSScrollView? = nil
+    private var boundsObserver: NSObjectProtocol?
+    private var docFrameObserver: NSObjectProtocol?
+    private var liveScrollStartObserver: NSObjectProtocol?
+    private var liveScrollEndObserver: NSObjectProtocol?
+    private var isApplyingProgrammaticScroll: Bool = false
+    private var isLiveScrolling: Bool = false
+    private var allowScrollResetUntil: Date = .distantPast
+    private var lastObservedScrollX: CGFloat = 0
+    private var lastObservedDocWidth: CGFloat = 0
+    private var lastUserScrollX: CGFloat = 0
+    private var lastUserScrollTime: CFTimeInterval = 0
+    private var wheelEventCount: Int = 0
     private var wheelMonitor: Any?
     private var keyMonitor: Any?
     private var globalClickMonitor: Any?
@@ -447,14 +461,46 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
 
     private func startMonitors() {
         stopMonitors()
+        attachScrollDiagnosticsIfNeeded()
         wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self, self.isVisible, self.isHorizontalScroll, event.window === self.panel else { return event }
-            if abs(event.scrollingDeltaX) > 0.01 {
+            self.attachScrollDiagnosticsIfNeeded()
+            let dy = abs(event.scrollingDeltaY)
+            let dx = abs(event.scrollingDeltaX)
+            self.wheelEventCount += 1
+
+            let isPhaseBoundary = (event.phase == .began || event.phase == .ended || event.phase == .cancelled ||
+                                   event.momentumPhase == .began || event.momentumPhase == .ended || event.momentumPhase == .cancelled)
+            if isPhaseBoundary || self.wheelEventCount % 25 == 1 {
+                let curX = self.observedScrollView?.contentView.bounds.origin.x ?? -1
+                let docW = self.observedScrollView?.documentView?.frame.width ?? -1
+                tfLog("WHEEL #\(self.wheelEventCount) dx=\(String(format: "%.1f", event.scrollingDeltaX)) dy=\(String(format: "%.1f", event.scrollingDeltaY)) precise=\(event.hasPreciseScrollingDeltas) phase=\(event.phase.rawValue) mom=\(event.momentumPhase.rawValue) curX=\(Int(curX)) docW=\(Int(docW)) mappingV=\(self.isMappingVerticalScroll)", category: "SCROLL")
+            }
+
+            // 明确的横向手势（如双指左右滑或横向滚轮）：也走统一的可控滚动路径，记录用户滚动位置
+            if dx > 0.01 && dx > dy {
+                self.isMappingVerticalScroll = false
                 self.stopSmoothScroll()
+                self.lastUserScrollTime = CACurrentMediaTime()
+                if let cur = self.observedScrollView?.contentView.bounds.origin.x {
+                    self.lastUserScrollX = cur
+                }
                 return event
             }
-            if event.scrollingDeltaY != 0 {
+
+            // 纵向滚轮/手势映射为横向滚动：全程拦截（含松手时的 .ended/.cancelled 阶段），
+            // 避免孤立的 .ended 事件漏给 NSScrollView 触发弹性回弹复位
+            if dy > 0.01 {
+                self.isMappingVerticalScroll = true
                 self.scrollHorizontal(with: event)
+                return nil
+            }
+
+            if self.isMappingVerticalScroll {
+                if event.phase == .ended || event.phase == .cancelled ||
+                   event.momentumPhase == .ended || event.momentumPhase == .cancelled {
+                    self.isMappingVerticalScroll = false
+                }
                 return nil
             }
             return event
@@ -488,6 +534,112 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
         }
     }
 
+    func allowIntentionalScrollReset(duration: TimeInterval = 0.35) {
+        allowScrollResetUntil = Date().addingTimeInterval(duration)
+        lastUserScrollX = 0
+        lastObservedScrollX = 0
+    }
+
+    private func detachScrollDiagnostics() {
+        let nc = NotificationCenter.default
+        if let o = boundsObserver { nc.removeObserver(o); boundsObserver = nil }
+        if let o = docFrameObserver { nc.removeObserver(o); docFrameObserver = nil }
+        if let o = liveScrollStartObserver { nc.removeObserver(o); liveScrollStartObserver = nil }
+        if let o = liveScrollEndObserver { nc.removeObserver(o); liveScrollEndObserver = nil }
+        observedScrollView = nil
+    }
+
+    /// 绑定底层 NSScrollView 诊断监听与非预期回弹拦截器
+    func attachScrollDiagnosticsIfNeeded() {
+        guard let panel, let scroll = firstScrollView(in: panel.contentView) else { return }
+        if observedScrollView === scroll { return }
+        detachScrollDiagnostics()
+        observedScrollView = scroll
+        scroll.horizontalScrollElasticity = .none
+        let clip = scroll.contentView
+        clip.postsBoundsChangedNotifications = true
+        lastObservedScrollX = clip.bounds.origin.x
+        lastObservedDocWidth = scroll.documentView?.frame.width ?? 0
+        tfLog("attachScrollDiagnostics: class=\(NSStringFromClass(type(of: scroll))) clipW=\(Int(clip.bounds.width)) docW=\(Int(lastObservedDocWidth)) curX=\(Int(lastObservedScrollX))", category: "SCROLL")
+
+        let nc = NotificationCenter.default
+        boundsObserver = nc.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self, weak scroll] _ in
+            guard let self, let scroll else { return }
+            self.handleClipBoundsChanged(in: scroll)
+        }
+        if let docView = scroll.documentView {
+            docView.postsFrameChangedNotifications = true
+            docFrameObserver = nc.addObserver(forName: NSView.frameDidChangeNotification, object: docView, queue: .main) { [weak self, weak scroll] _ in
+                guard let self, let scroll else { return }
+                let newW = scroll.documentView?.frame.width ?? 0
+                if abs(newW - self.lastObservedDocWidth) > 2 {
+                    tfLog("DOC-FRAME-CHANGE: docW \(Int(self.lastObservedDocWidth)) -> \(Int(newW)), curX=\(Int(scroll.contentView.bounds.origin.x)), loadedClips=\(self.store?.clips.count ?? -1)", category: "SCROLL")
+                    self.lastObservedDocWidth = newW
+                }
+            }
+        }
+        liveScrollStartObserver = nc.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: scroll, queue: .main) { [weak self, weak scroll] _ in
+            guard let self, let scroll else { return }
+            self.isLiveScrolling = true
+            self.lastUserScrollTime = CACurrentMediaTime()
+            tfLog("LIVE-SCROLL-START: curX=\(Int(scroll.contentView.bounds.origin.x)) docW=\(Int(scroll.documentView?.frame.width ?? 0))", category: "SCROLL")
+        }
+        liveScrollEndObserver = nc.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak self, weak scroll] _ in
+            guard let self, let scroll else { return }
+            self.isLiveScrolling = false
+            self.lastUserScrollTime = CACurrentMediaTime()
+            let endX = scroll.contentView.bounds.origin.x
+            tfLog("LIVE-SCROLL-END: curX=\(Int(endX)) lastUserX=\(Int(self.lastUserScrollX)) docW=\(Int(scroll.documentView?.frame.width ?? 0))", category: "SCROLL")
+        }
+    }
+
+    private func handleClipBoundsChanged(in scroll: NSScrollView) {
+        let clip = scroll.contentView
+        let newX = clip.bounds.origin.x
+        let docW = scroll.documentView?.frame.width ?? 0
+        let maxX = max(0, docW - clip.bounds.width)
+        let prevX = lastObservedScrollX
+
+        if isApplyingProgrammaticScroll {
+            lastObservedScrollX = newX
+            lastUserScrollX = newX
+            lastUserScrollTime = CACurrentMediaTime()
+            return
+        }
+
+        let jump = abs(newX - prevX)
+        let now = CACurrentMediaTime()
+        let recentlyScrolled = (now - lastUserScrollTime) < 1.2
+        let allowedReset = Date() < allowScrollResetUntil
+
+        // 捕获非预期大幅回弹（例如滚动很远后松手被 SwiftUI/AppKit 瞬间拉回起点或跳回数百 pt）
+        if !allowedReset && jump > 350 && prevX > 350 && newX < prevX - 350 && recentlyScrolled {
+            let stack = Thread.callStackSymbols.prefix(10).joined(separator: " | ")
+            tfLog("SCROLL-SNAPBACK-BLOCKED! prevX=\(Int(prevX)) -> jumpedTo=\(Int(newX)) (restoring to \(Int(prevX))) docW=\(Int(docW)) maxX=\(Int(maxX)) live=\(isLiveScrolling) stack=[\(stack)]", category: "SCROLL", level: "WARN")
+            let restoreX = min(prevX, maxX)
+            applyScrollOriginX(restoreX, in: scroll)
+            return
+        }
+
+        if jump > 260 {
+            let stack = Thread.callStackSymbols.prefix(8).joined(separator: " | ")
+            tfLog("SCROLL-JUMP: \(Int(prevX)) -> \(Int(newX)) docW=\(Int(docW)) maxX=\(Int(maxX)) live=\(isLiveScrolling) allowedReset=\(allowedReset) stack=[\(stack)]", category: "SCROLL")
+        }
+
+        lastObservedScrollX = newX
+        if isLiveScrolling || abs(newX - prevX) <= 260 {
+            lastUserScrollX = newX
+            lastUserScrollTime = now
+        }
+
+        // 当用户滚动至距右边缘 2.5 张卡片以内时，主动触发 SQLite 下一页分页加载
+        if maxX > 0 && newX >= maxX - 800, let store = store {
+            if store.clips.count < store.totalClipCount && !store.isLoadingMoreClips {
+                store.loadMoreClips()
+            }
+        }
+    }
+
     private func stopMonitors() {
         if let m = wheelMonitor { NSEvent.removeMonitor(m) }
         if let k = keyMonitor { NSEvent.removeMonitor(k) }
@@ -497,6 +649,8 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
         keyMonitor = nil
         globalClickMonitor = nil
         localClickMonitor = nil
+        isMappingVerticalScroll = false
+        detachScrollDiagnostics()
         stopSmoothScroll()
     }
 
@@ -508,12 +662,23 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
     }
 
     private func applyScrollOriginX(_ x: CGFloat, in scroll: NSScrollView) {
+        if scroll.horizontalScrollElasticity != .none {
+            scroll.horizontalScrollElasticity = .none
+        }
         let clip = scroll.contentView
+        let docWidth = scroll.documentView?.frame.width ?? 0
+        let maxX = max(0, docWidth - clip.bounds.width)
+        let clampedX = min(max(0, x.rounded()), maxX)
+        isApplyingProgrammaticScroll = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        clip.setBoundsOrigin(NSPoint(x: x.rounded(), y: clip.bounds.origin.y))
+        clip.scroll(to: NSPoint(x: clampedX, y: clip.bounds.origin.y))
         scroll.reflectScrolledClipView(clip)
         CATransaction.commit()
+        isApplyingProgrammaticScroll = false
+        lastObservedScrollX = clampedX
+        lastUserScrollX = clampedX
+        lastUserScrollTime = CACurrentMediaTime()
     }
 
     private func scrollHorizontal(with event: NSEvent) {
@@ -863,6 +1028,7 @@ struct FloatingPanelView: View {
     @State private var dbSearchResults: [ClipItem] = []
     @State private var searchWorkItem: DispatchWorkItem?
     @State private var selectedID: String?
+    @State private var keyboardScrollToken: Int = 0
     @State private var quickLookItem: ClipItem?
     @State private var showWidthPopover = false
     @FocusState private var searchFocused: Bool
@@ -929,8 +1095,11 @@ struct FloatingPanelView: View {
     }
 
     private var headerCountText: String {
-        let total = max(store.db.clipCount(), items.count)
+        let total = max(store.totalClipCount, items.count)
         if trimmedQuery.isEmpty {
+            if items.count < total {
+                return "已加载 \(items.count) / \(total) 条"
+            }
             return "\(total) 条"
         }
         return "匹配 \(items.count) / \(total) 条"
@@ -988,13 +1157,25 @@ struct FloatingPanelView: View {
                         cardView(item, index: index, palette: p)
                             .frame(width: currentCardWidth)
                             .id(item.id)
+                            .onAppear {
+                                if trimmedQuery.isEmpty && index >= items.count - 15 {
+                                    store.loadMoreClips()
+                                }
+                            }
+                    }
+                    if trimmedQuery.isEmpty && store.clips.count < store.totalClipCount {
+                        loadMoreCard(p)
+                            .onAppear { store.loadMoreClips() }
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
-            .onChange(of: selectedID) { id in
-                if let id { withAnimation(.easeOut(duration: 0.16)) { proxy.scrollTo(id) } }
+            .onChange(of: keyboardScrollToken) { _ in
+                if let id = selectedID {
+                    controller.allowIntentionalScrollReset(duration: 0.25)
+                    withAnimation(.easeOut(duration: 0.16)) { proxy.scrollTo(id) }
+                }
             }
         }
     }
@@ -1004,11 +1185,38 @@ struct FloatingPanelView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: currentCardWidth), spacing: 12)], spacing: 12) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     cardView(item, index: index, palette: p)
+                        .onAppear {
+                            if trimmedQuery.isEmpty && index >= items.count - 15 {
+                                store.loadMoreClips()
+                            }
+                        }
+                }
+                if trimmedQuery.isEmpty && store.clips.count < store.totalClipCount {
+                    loadMoreCard(p)
+                        .onAppear { store.loadMoreClips() }
                 }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
+    }
+
+    private func loadMoreCard(_ p: AdaptivePanelPalette) -> some View {
+        VStack(spacing: 8) {
+            ProgressView()
+                .controlSize(.small)
+            Text("加载更多…")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundColor(p.secondaryText)
+            Text("\(store.clips.count) / \(store.totalClipCount)")
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundColor(p.mutedText)
+        }
+        .frame(width: 120, height: fixedCardHeight)
+        .background(p.controlBg)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(p.controlBorder, lineWidth: 1))
+        .onTapGesture { store.loadMoreClips() }
     }
 
     private func panelChrome<V: View>(_ content: V, palette p: AdaptivePanelPalette) -> some View {
@@ -1046,6 +1254,7 @@ struct FloatingPanelView: View {
                 }
             }
             .onChange(of: query) { newQuery in
+                controller.allowIntentionalScrollReset(duration: 0.4)
                 runDatabaseSearch(for: newQuery)
                 if newQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     if let sel = selectedID, !store.clips.contains(where: { $0.id == sel }) {
@@ -1448,6 +1657,7 @@ struct FloatingPanelView: View {
         let idx = items.firstIndex(where: { $0.id == selectedID }) ?? 0
         let next = max(0, min(items.count - 1, idx + delta))
         selectedID = items[next].id
+        keyboardScrollToken += 1
         if quickLookItem != nil {
             quickLookItem = items[next]
         }
@@ -1551,18 +1761,22 @@ private struct HUDCard: View {
         .frame(maxWidth: .infinity)
         .frame(height: fixedCardHeight)
         .background(
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear {
-                        if abs(measuredWidth - proxy.size.width) > 1 {
-                            measuredWidth = proxy.size.width
-                        }
+            Group {
+                if !isHorizontal {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onAppear {
+                                if abs(measuredWidth - proxy.size.width) > 1 {
+                                    measuredWidth = proxy.size.width
+                                }
+                            }
+                            .onChange(of: proxy.size.width) { newWidth in
+                                if abs(measuredWidth - newWidth) > 1 {
+                                    measuredWidth = newWidth
+                                }
+                            }
                     }
-                    .onChange(of: proxy.size.width) { newWidth in
-                        if abs(measuredWidth - newWidth) > 1 {
-                            measuredWidth = newWidth
-                        }
-                    }
+                }
             }
         )
         .background(cardBackground(cornerRadius: cornerRadius))
@@ -2548,10 +2762,8 @@ private struct AsyncClipImagePreview: View {
         loadFinished = false
         ClipMediaPreviewCache.shared.loadPreview(for: item) { decoded in
             guard loadedClipID == targetID else { return }
-            withAnimation(.easeOut(duration: 0.14)) {
-                entry = decoded
-                loadFinished = true
-            }
+            entry = decoded
+            loadFinished = true
         }
     }
 }

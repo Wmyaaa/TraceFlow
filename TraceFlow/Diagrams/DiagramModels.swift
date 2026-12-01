@@ -58,6 +58,14 @@ enum FlowShape: String, CaseIterable, Identifiable, Codable, Equatable {
 
 enum FlowPort: String, CaseIterable, Codable, Equatable, Hashable {
     case top, right, bottom, left
+    var label: String {
+        switch self {
+        case .top: return "上"
+        case .right: return "右"
+        case .bottom: return "下"
+        case .left: return "左"
+        }
+    }
     var opposite: FlowPort {
         switch self {
         case .top: return .bottom
@@ -111,9 +119,41 @@ enum FlowNodeColor: String, CaseIterable, Identifiable, Codable, Equatable {
         case .rose: return 0xFFE4E6
         }
     }
-    var fillNS: NSColor { TFNS.hex(fillHex) }
-    var strokeNS: NSColor { TFNS.hex(strokeHex) }
-    var textNS: NSColor { TFNS.hex(textHex) }
+    var lightFillHex: UInt32 {
+        switch self {
+        case .slate: return 0xF8FAFC
+        case .blue: return 0xEFF6FF
+        case .purple: return 0xFAF5FF
+        case .green: return 0xF0FDF4
+        case .amber: return 0xFFFBEB
+        case .rose: return 0xFFF1F2
+        }
+    }
+    var lightStrokeHex: UInt32 {
+        switch self {
+        case .slate: return 0x94A3B8
+        case .blue: return 0x2563EB
+        case .purple: return 0x9333EA
+        case .green: return 0x16A34A
+        case .amber: return 0xD97706
+        case .rose: return 0xE11D48
+        }
+    }
+    var lightTextHex: UInt32 {
+        switch self {
+        case .slate: return 0x0F172A
+        case .blue: return 0x1E3A8A
+        case .purple: return 0x581C87
+        case .green: return 0x14532D
+        case .amber: return 0x78350F
+        case .rose: return 0x881337
+        }
+    }
+    var fillNS: NSColor { TFNS.dynamic(dark: fillHex, light: lightFillHex) }
+    var strokeNS: NSColor { TFNS.dynamic(dark: strokeHex, light: lightStrokeHex) }
+    var textNS: NSColor { TFNS.dynamic(dark: textHex, light: lightTextHex) }
+    var fillSwiftUI: Color { Color(nsColor: fillNS) }
+    var strokeSwiftUI: Color { Color(nsColor: strokeNS) }
     var swatchColor: Color { Color(hex: strokeHex) }
     var fillCSS: String { String(format: "#%06X", fillHex) }
     var strokeCSS: String { String(format: "#%06X", strokeHex) }
@@ -149,7 +189,14 @@ enum FlowEdgeColor: String, CaseIterable, Identifiable, Codable, Equatable {
         case .red: return 0xF87171
         }
     }
-    var nsColor: NSColor { TFNS.hex(hex) }
+    var lightHex: UInt32 {
+        switch self {
+        case .default: return 0x64748B
+        case .green: return 0x16A34A
+        case .red: return 0xDC2626
+        }
+    }
+    var nsColor: NSColor { TFNS.dynamic(dark: hex, light: lightHex) }
     var cssHex: String { String(format: "#%06X", hex) }
 }
 

@@ -72,8 +72,18 @@ final class DiagramCanvasNSView: NSView {
         case none
         case pan(startViewPoint: CGPoint, startOffset: CGPoint)
         case dragNodes(startWorld: CGPoint, initialOrigins: [String: CGPoint], beforeDoc: FlowDiagramDocument, moved: Bool)
+        case resizeNode(nodeID: String, handle: ResizeHandle, startWorld: CGPoint, initialRect: CGRect, beforeDoc: FlowDiagramDocument, moved: Bool)
         case marquee(startView: CGPoint, currentView: CGPoint)
         case dragEdge(fromNodeID: String, fromPort: FlowPort, startView: CGPoint, draggedFar: Bool, lastWorld: CGPoint)
+        case reconnectEdge(edgeID: String, isSource: Bool, fixedNodeID: String, fixedPort: FlowPort, lastWorld: CGPoint)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = TFNS.editorBG.cgColor
+        }
+        needsDisplay = true
     }
 
     private var interaction: Interaction = .none
@@ -157,6 +167,10 @@ final class DiagramCanvasNSView: NSView {
         rs.hoveredPort = hoveredPort
         rs.dropTargetNodeID = dropTargetNodeID
         if case .dragEdge = interaction { rs.isConnecting = true }
+        if case .reconnectEdge(let eid, _, _, _, _) = interaction {
+            rs.isConnecting = true
+            rs.reconnectingEdgeID = eid
+        }
         rs.pendingConnect = session.pendingConnect
         rs.tempEdgePoints = tempEdgePoints
         rs.snapPort = snapPort
@@ -186,7 +200,7 @@ final class DiagramCanvasNSView: NSView {
         let startX = session.viewportOffset.x.truncatingRemainder(dividingBy: step)
         let startY = session.viewportOffset.y.truncatingRemainder(dividingBy: step)
         ctx.saveGState()
-        ctx.setFillColor(NSColor.white.withAlphaComponent(0.09).cgColor)
+        ctx.setFillColor(TFNS.dynamic(dark: 0xFFFFFF, light: 0x000000, darkAlpha: 0.09, lightAlpha: 0.12).cgColor)
         var x = startX
         while x < dirtyRect.minX { x += step }
         while x > dirtyRect.minX { x -= step }
@@ -256,6 +270,33 @@ final class DiagramCanvasNSView: NSView {
             NSCursor.closedHand.push(); return
         }
 
+        // 1. 若单选了某个节点，优先检测 4 角自由拉伸手柄
+        if session.selectedNodeIDs.count == 1,
+           let selID = session.selectedNodeIDs.first,
+           let selNode = session.document.nodes.first(where: { $0.id == selID }),
+           let handle = DiagramGeometry.hitTestResizeHandle(at: world, node: selNode, radius: 9 / max(0.5, session.viewportZoom)) {
+            interaction = .resizeNode(nodeID: selID, handle: handle, startWorld: world, initialRect: selNode.rect, beforeDoc: session.document, moved: false)
+            needsDisplay = true; return
+        }
+
+        // 2. 若选中了某条连线，检测其起点/终点端点手柄，拖动即可切换连接点
+        if let selEdgeID = session.selectedEdgeID,
+           let edge = session.document.edges.first(where: { $0.id == selEdgeID }),
+           let fn = session.document.nodes.first(where: { $0.id == edge.from }),
+           let tn = session.document.nodes.first(where: { $0.id == edge.to }) {
+            let pStart = DiagramGeometry.portPoint(of: fn, port: edge.fromPort)
+            let pEnd = DiagramGeometry.portPoint(of: tn, port: edge.toPort)
+            let handleR = 11 / max(0.5, session.viewportZoom)
+            if hypot(world.x - pStart.x, world.y - pStart.y) <= handleR {
+                interaction = .reconnectEdge(edgeID: edge.id, isSource: true, fixedNodeID: edge.to, fixedPort: edge.toPort, lastWorld: world)
+                tempEdgePoints = [world, pEnd]; snapPort = nil; needsDisplay = true; return
+            }
+            if hypot(world.x - pEnd.x, world.y - pEnd.y) <= handleR {
+                interaction = .reconnectEdge(edgeID: edge.id, isSource: false, fixedNodeID: edge.from, fixedPort: edge.fromPort, lastWorld: world)
+                tempEdgePoints = [pStart, world]; snapPort = nil; needsDisplay = true; return
+            }
+        }
+
         if let portHit = DiagramGeometry.hitTestPort(at: world, in: session.document.nodes, radius: 11 / max(0.5, session.viewportZoom)) {
             if session.selectedNodeIDs.contains(portHit.node.id) || hoveredNodeID == portHit.node.id {
                 interaction = .dragEdge(fromNodeID: portHit.node.id, fromPort: portHit.port, startView: viewPt, draggedFar: false, lastWorld: world)
@@ -268,7 +309,6 @@ final class DiagramCanvasNSView: NSView {
             if event.clickCount == 2 {
                 session.selectedNodeIDs = [node.id]
                 session.inlineEditTarget = .node(node.id)
-                presentInlineEditor(for: .node(node.id))
                 return
             }
             let flags = event.modifierFlags
@@ -284,12 +324,11 @@ final class DiagramCanvasNSView: NSView {
             needsDisplay = true; return
         }
 
-        if let edgeHit = DiagramGeometry.hitTestEdge(at: world, nodes: session.document.nodes, edges: session.document.edges, tolerance: 10 / max(0.5, session.viewportZoom)) {
+        if let edgeHit = DiagramGeometry.hitTestEdge(at: world, nodes: session.document.nodes, edges: session.document.edges, selectedEdgeID: session.selectedEdgeID, tolerance: 11 / max(0.5, session.viewportZoom)) {
             session.selectedNodeIDs.removeAll()
             session.selectedEdgeID = edgeHit.edge.id
             if event.clickCount == 2 {
                 session.inlineEditTarget = .edge(edgeHit.edge.id, edgeHit.labelPos)
-                presentInlineEditor(for: .edge(edgeHit.edge.id, edgeHit.labelPos))
             }
             needsDisplay = true; return
         }
@@ -330,16 +369,25 @@ final class DiagramCanvasNSView: NSView {
 
             if origins.count == 1, let (onlyID, orig) = origins.first,
                let idx = session.document.nodes.firstIndex(where: { $0.id == onlyID }) {
-                var proposed = CGPoint(x: DiagramGeometry.snap(orig.x + dx, enabled: snapOn, gridSize: gridSize),
-                                       y: DiagramGeometry.snap(orig.y + dy, enabled: snapOn, gridSize: gridSize))
+                let raw = CGPoint(x: orig.x + dx, y: orig.y + dy)
+                var finalX = DiagramGeometry.snap(raw.x, enabled: snapOn, gridSize: gridSize)
+                var finalY = DiagramGeometry.snap(raw.y, enabled: snapOn, gridSize: gridSize)
                 if session.document.canvas.showGuides {
+                    // 优先对齐相邻节点中心线（拉直连线），未命中参考线的轴再落回网格吸附
                     let aligned = DiagramGeometry.computeAlignmentGuides(movingSize: session.document.nodes[idx].rect.size,
-                                                                         proposedOrigin: proposed,
-                                                                         otherNodes: session.document.nodes.filter { $0.id != onlyID })
-                    proposed = aligned.snappedOrigin; activeGuides = aligned.guides
+                                                                         proposedOrigin: raw,
+                                                                         otherNodes: session.document.nodes.filter { $0.id != onlyID },
+                                                                         threshold: 9)
+                    activeGuides = aligned.guides
+                    if abs(aligned.snappedOrigin.x - raw.x) > 0.01 || aligned.guides.contains(where: { abs($0.0.x - $0.1.x) < 0.5 }) {
+                        finalX = aligned.snappedOrigin.x
+                    }
+                    if abs(aligned.snappedOrigin.y - raw.y) > 0.01 || aligned.guides.contains(where: { abs($0.0.y - $0.1.y) < 0.5 }) {
+                        finalY = aligned.snappedOrigin.y
+                    }
                 }
-                session.document.nodes[idx].x = Double(proposed.x)
-                session.document.nodes[idx].y = Double(proposed.y)
+                session.document.nodes[idx].x = Double(finalX)
+                session.document.nodes[idx].y = Double(finalY)
             } else {
                 for i in session.document.nodes.indices {
                     guard let orig = origins[session.document.nodes[i].id] else { continue }
@@ -355,6 +403,54 @@ final class DiagramCanvasNSView: NSView {
             let w2 = viewToWorld(CGPoint(x: max(startView.x, viewPt.x), y: max(startView.y, viewPt.y)))
             let rect = CGRect(x: w1.x, y: w1.y, width: w2.x - w1.x, height: w2.y - w1.y)
             session.selectedNodeIDs = Set(session.document.nodes.filter { $0.rect.intersects(rect) }.map(\.id))
+            needsDisplay = true
+
+        case .resizeNode(let nodeID, let handle, let startWorld, let initRect, let beforeDoc, var moved):
+            let dx = world.x - startWorld.x, dy = world.y - startWorld.y
+            if !moved && hypot(dx, dy) < 2 { return }
+            if !moved { moved = true; session.isDraggingNode = true }
+            interaction = .resizeNode(nodeID: nodeID, handle: handle, startWorld: startWorld, initialRect: initRect, beforeDoc: beforeDoc, moved: true)
+            guard let idx = session.document.nodes.firstIndex(where: { $0.id == nodeID }) else { return }
+            let snapOn = session.document.canvas.snapToGrid, gridSize = session.document.canvas.gridSize
+            let minW: CGFloat = 60, minH: CGFloat = 32
+            var minX = initRect.minX, maxX = initRect.maxX
+            var minY = initRect.minY, maxY = initRect.maxY
+            switch handle {
+            case .topLeft:
+                minX = min(maxX - minW, DiagramGeometry.snap(initRect.minX + dx, enabled: snapOn, gridSize: gridSize))
+                minY = min(maxY - minH, DiagramGeometry.snap(initRect.minY + dy, enabled: snapOn, gridSize: gridSize))
+            case .topRight:
+                maxX = max(minX + minW, DiagramGeometry.snap(initRect.maxX + dx, enabled: snapOn, gridSize: gridSize))
+                minY = min(maxY - minH, DiagramGeometry.snap(initRect.minY + dy, enabled: snapOn, gridSize: gridSize))
+            case .bottomLeft:
+                minX = min(maxX - minW, DiagramGeometry.snap(initRect.minX + dx, enabled: snapOn, gridSize: gridSize))
+                maxY = max(minY + minH, DiagramGeometry.snap(initRect.maxY + dy, enabled: snapOn, gridSize: gridSize))
+            case .bottomRight:
+                maxX = max(minX + minW, DiagramGeometry.snap(initRect.maxX + dx, enabled: snapOn, gridSize: gridSize))
+                maxY = max(minY + minH, DiagramGeometry.snap(initRect.maxY + dy, enabled: snapOn, gridSize: gridSize))
+            }
+            session.document.nodes[idx].rect = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+            needsDisplay = true
+
+        case .reconnectEdge(let edgeID, let isSource, let fixedNodeID, let fixedPort, _):
+            interaction = .reconnectEdge(edgeID: edgeID, isSource: isSource, fixedNodeID: fixedNodeID, fixedPort: fixedPort, lastWorld: world)
+            guard let fixedNode = session.document.nodes.first(where: { $0.id == fixedNodeID }) else { return }
+            if let target = DiagramGeometry.hitTestPort(at: world, in: session.document.nodes, excluding: fixedNodeID, radius: 24 / max(0.5, session.viewportZoom)) {
+                snapPort = (target.node.id, target.port)
+                if isSource {
+                    tempEdgePoints = DiagramGeometry.computeEdgeGeometry(fromRect: target.node.rect, fromPort: target.port,
+                                                                         toRect: fixedNode.rect, toPort: fixedPort,
+                                                                         routing: store?.diagramDefaultRouting ?? .ortho).points
+                } else {
+                    tempEdgePoints = DiagramGeometry.computeEdgeGeometry(fromRect: fixedNode.rect, fromPort: fixedPort,
+                                                                         toRect: target.node.rect, toPort: target.port,
+                                                                         routing: store?.diagramDefaultRouting ?? .ortho).points
+                }
+            } else {
+                snapPort = nil
+                let fixedPt = DiagramGeometry.portPoint(of: fixedNode, port: fixedPort)
+                tempEdgePoints = isSource ? [world, fixedPt] : [fixedPt, world]
+            }
             needsDisplay = true
 
         case .dragEdge(let fromNodeID, let fromPort, let startView, var draggedFar, _):
@@ -386,6 +482,20 @@ final class DiagramCanvasNSView: NSView {
         case .dragNodes(_, _, let beforeDoc, let moved):
             activeGuides = []; session.isDraggingNode = false
             if moved { session.recordCompletedDrag(desc: "移动节点", before: beforeDoc) }
+            needsDisplay = true
+        case .resizeNode(_, _, _, _, let beforeDoc, let moved):
+            session.isDraggingNode = false
+            if moved { session.recordCompletedDrag(desc: "调整节点大小", before: beforeDoc) }
+            needsDisplay = true
+        case .reconnectEdge(let edgeID, let isSource, _, _, _):
+            let snapped = snapPort; snapPort = nil; tempEdgePoints = nil
+            if let target = snapped {
+                if isSource {
+                    session.reconnectEdge(edgeID, from: target.nodeID, fromPort: target.port)
+                } else {
+                    session.reconnectEdge(edgeID, to: target.nodeID, toPort: target.port)
+                }
+            }
             needsDisplay = true
         case .marquee:
             needsDisplay = true
@@ -467,11 +577,15 @@ final class DiagramCanvasNSView: NSView {
     }
 
     @objc private func ctxEditNode() {
-        if let nid = contextTargetNodeID { session.inlineEditTarget = .node(nid); presentInlineEditor(for: .node(nid)) }
+        guard let nid = contextTargetNodeID else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.session?.inlineEditTarget = .node(nid)
+        }
     }
     @objc private func ctxEditEdge() {
-        session.startInlineEditSelection()
-        if let t = session.inlineEditTarget { presentInlineEditor(for: t) }
+        DispatchQueue.main.async { [weak self] in
+            self?.session?.startInlineEditSelection()
+        }
     }
     @objc private func ctxDuplicate() { session.duplicateSelected() }
     @objc private func ctxDelete() { session.deleteSelected() }
@@ -610,7 +724,6 @@ final class DiagramCanvasNSView: NSView {
             session.showToast(session.document.canvas.snapToGrid ? "已开启网格吸附" : "已关闭网格吸附")
         case .editLabel:
             session.startInlineEditSelection()
-            if let t = session.inlineEditTarget { presentInlineEditor(for: t) }
         case .copySelection: session.copySelected()
         case .pasteSelection: session.pasteClipboard()
         case .duplicateSelection: session.duplicateSelected()
@@ -650,13 +763,13 @@ final class DiagramCanvasNSView: NSView {
 
         let scroll = NSScrollView(frame: frameInView)
         scroll.hasVerticalScroller = false; scroll.hasHorizontalScroller = false
-        scroll.drawsBackground = true; scroll.backgroundColor = TFNS.hex(0x1C2028)
+        scroll.drawsBackground = true; scroll.backgroundColor = TFNS.editorBG
         scroll.wantsLayer = true; scroll.layer?.cornerRadius = 6
-        scroll.layer?.borderWidth = 1.5; scroll.layer?.borderColor = TFNS.blue400.cgColor
+        scroll.layer?.borderWidth = 1.5; scroll.layer?.borderColor = TFNS.blue500.cgColor
 
         let tv = DiagramInlineTextView(frame: NSRect(origin: .zero, size: frameInView.size))
         tv.string = initialText; tv.isRichText = false; tv.drawsBackground = true
-        tv.backgroundColor = TFNS.hex(0x1C2028); tv.textColor = .white; tv.insertionPointColor = TFNS.blue400
+        tv.backgroundColor = TFNS.editorBG; tv.textColor = TFNS.imeText; tv.insertionPointColor = TFNS.blue500
         tv.font = NSFont.systemFont(ofSize: 12.5, weight: .medium); tv.alignment = .center
         tv.textContainerInset = NSSize(width: 4, height: 6); tv.autoresizingMask = [.width, .height]
         tv.onCommit = { [weak self] text in commitHandler(text); self?.finishInlineCleanup() }

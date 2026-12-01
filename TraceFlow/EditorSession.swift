@@ -214,6 +214,9 @@ final class EditorSession: ObservableObject, Identifiable {
     /// 为真时，下一次输入不得并入撤销栈顶（光标跳转 / 选区变化 / 撤销重做之后）
     private var coalesceBarrier = true
     @Published var isDirty = false
+    /// 自上次保存以来新增 / 修改的行号集合（用于在行号栏绘制类似 Git 的绿色新增标记）
+    @Published private(set) var addedLines: Set<Int> = []
+    @Published private(set) var modifiedLines: Set<Int> = []
     /// 查找结果（最多保留前 5000 条用于面板与高亮；真实总数见 matchTotal）
     @Published var matches: [SearchMatch] = []
     @Published var matchTotal = 0
@@ -423,6 +426,24 @@ final class EditorSession: ObservableObject, Identifiable {
 
     private func updateDirtyFlag() {
         isDirty = !(savedReachable && undoStack.count == savedDepth)
+        if !isDirty {
+            addedLines.removeAll()
+            modifiedLines.removeAll()
+        }
+    }
+
+    private func shiftLineSet(_ set: inout Set<Int>, insertingAt line: Int) {
+        var next = Set<Int>()
+        next.reserveCapacity(set.count + 1)
+        for l in set { next.insert(l >= line ? l + 1 : l) }
+        set = next
+    }
+
+    private func shiftLineSet(_ set: inout Set<Int>, deletingAt line: Int) {
+        var next = Set<Int>()
+        next.reserveCapacity(set.count)
+        for l in set where l != line { next.insert(l > line ? l - 1 : l) }
+        set = next
     }
 
     /// 所有会改变内容或文件格式的操作必须经由本方法，不再直接调用 LargeFile 写接口
@@ -547,12 +568,31 @@ final class EditorSession: ObservableObject, Identifiable {
             case .replaceLine(let line, let before, let after):
                 firstTouchedLine = min(firstTouchedLine, line)
                 file.setLine(line, text: reverse ? before : after)
+                if !addedLines.contains(line) { modifiedLines.insert(line) }
             case .insertLine(let line, let text):
                 firstTouchedLine = min(firstTouchedLine, line)
-                if reverse { file.deleteLine(at: line) } else { file.insertLine(line, text: text) }
+                if reverse {
+                    file.deleteLine(at: line)
+                    shiftLineSet(&addedLines, deletingAt: line)
+                    shiftLineSet(&modifiedLines, deletingAt: line)
+                } else {
+                    file.insertLine(line, text: text)
+                    shiftLineSet(&addedLines, insertingAt: line)
+                    shiftLineSet(&modifiedLines, insertingAt: line)
+                    addedLines.insert(line)
+                }
             case .deleteLine(let line, let text):
                 firstTouchedLine = min(firstTouchedLine, line)
-                if reverse { file.insertLine(line, text: text) } else { file.deleteLine(at: line) }
+                if reverse {
+                    file.insertLine(line, text: text)
+                    shiftLineSet(&addedLines, insertingAt: line)
+                    shiftLineSet(&modifiedLines, insertingAt: line)
+                    modifiedLines.insert(line)
+                } else {
+                    file.deleteLine(at: line)
+                    shiftLineSet(&addedLines, deletingAt: line)
+                    shiftLineSet(&modifiedLines, deletingAt: line)
+                }
             case .setFormat(let before, let after):
                 let target = reverse ? before : after
                 file.setFormat(target)
@@ -2111,6 +2151,8 @@ final class EditorSession: ObservableObject, Identifiable {
         savedDepth = 0
         savedReachable = true
         isDirty = false
+        addedLines.removeAll()
+        modifiedLines.removeAll()
         setSelections([Selection(caret: CursorPosition(line: 0, column: 0))])
         detectIndent()
         refreshOutline()
@@ -2347,6 +2389,8 @@ final class EditorSession: ObservableObject, Identifiable {
         savedDepth = undoStack.count
         savedReachable = true
         isDirty = false
+        addedLines.removeAll()
+        modifiedLines.removeAll()
         diskStatus = .inSync
         isReadOnlyOnDisk = false
         recordDiskSnapshot()
@@ -2447,6 +2491,8 @@ final class EditorSession: ObservableObject, Identifiable {
         savedDepth = 0
         savedReachable = true
         isDirty = false
+        addedLines.removeAll()
+        modifiedLines.removeAll()
         diskStatus = .inSync
         recordDiskSnapshot()
         isReadOnlyOnDisk = !FileManager.default.isWritableFile(atPath: file.url.path)

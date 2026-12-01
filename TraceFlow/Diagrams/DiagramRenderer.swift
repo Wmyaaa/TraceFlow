@@ -13,6 +13,7 @@ struct DiagramRenderState {
     var pendingConnect: PendingConnect? = nil
     var tempEdgePoints: [CGPoint]? = nil
     var snapPort: (nodeID: String, port: FlowPort)? = nil
+    var reconnectingEdgeID: String? = nil
     var guides: [(CGPoint, CGPoint)] = []
 }
 
@@ -22,8 +23,10 @@ enum DiagramRenderer {
         let nodeMap = Dictionary(uniqueKeysWithValues: document.nodes.map { ($0.id, $0) })
 
         for edge in document.edges {
+            if renderState.reconnectingEdgeID == edge.id { continue }
             guard let fn = nodeMap[edge.from], let tn = nodeMap[edge.to] else { continue }
-            drawEdge(in: ctx, edge: edge, from: fn, to: tn,
+            let obstacles = document.nodes.filter { $0.id != edge.from && $0.id != edge.to }.map(\.rect)
+            drawEdge(in: ctx, edge: edge, from: fn, to: tn, obstacles: obstacles,
                      isSelected: renderState.showInteractiveChrome && renderState.selectedEdgeID == edge.id)
         }
 
@@ -38,6 +41,9 @@ enum DiagramRenderer {
                           || (renderState.hoveredPort?.nodeID == node.id && renderState.hoveredPort?.port == port)
                     drawPortDot(in: ctx, at: DiagramGeometry.portPoint(of: node, port: port), highlighted: hi)
                 }
+            }
+            if renderState.showInteractiveChrome && isSel && renderState.selectedNodeIDs.count == 1 && !renderState.isConnecting {
+                drawResizeHandles(in: ctx, for: node)
             }
         }
 
@@ -152,9 +158,9 @@ enum DiagramRenderer {
         }
     }
 
-    private static func drawEdge(in ctx: CGContext, edge: FlowEdge, from: FlowNode, to: FlowNode, isSelected: Bool) {
+    private static func drawEdge(in ctx: CGContext, edge: FlowEdge, from: FlowNode, to: FlowNode, obstacles: [CGRect], isSelected: Bool) {
         let geom = DiagramGeometry.computeEdgeGeometry(fromRect: from.rect, fromPort: edge.fromPort,
-                                                       toRect: to.rect, toPort: edge.toPort, routing: edge.routing)
+                                                       toRect: to.rect, toPort: edge.toPort, routing: edge.routing, obstacles: obstacles)
         let strokeColor = isSelected ? TFNS.blue500 : edge.color.nsColor
         ctx.saveGState()
         ctx.addPath(DiagramGeometry.buildRoundedCGPath(points: geom.points, radius: 8))
@@ -168,22 +174,64 @@ enum DiagramRenderer {
         if geom.points.count >= 2 {
             drawArrowHead(in: ctx, from: geom.points[geom.points.count - 2], to: geom.points[geom.points.count - 1], color: strokeColor)
         }
+
+        // 选中连线时在两端绘制可拖拽端点手柄，拖到其他端口即可切换连接点
+        if isSelected, let pStart = geom.points.first, let pEnd = geom.points.last {
+            drawEndpointHandle(in: ctx, at: pStart)
+            drawEndpointHandle(in: ctx, at: pEnd)
+        }
+
         let trimmed = edge.label.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
+        if !trimmed.isEmpty || isSelected {
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: TFNS.hex(0xCBD5E1)]
-            let sz = (trimmed as NSString).size(withAttributes: attrs)
-            let pw = max(28, ceil(sz.width) + 14)
+            let displayStr = trimmed.isEmpty ? "双击添加文字" : trimmed
+            let textColor = trimmed.isEmpty ? TFNS.gutterText : TFNS.text
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: trimmed.isEmpty ? .regular : .medium), .foregroundColor: textColor]
+            let sz = (displayStr as NSString).size(withAttributes: attrs)
+            let pw = max(32, ceil(sz.width) + 16)
             let pr = CGRect(x: geom.labelPosition.x - pw / 2, y: geom.labelPosition.y - 10, width: pw, height: 20)
             let pp = CGPath(roundedRect: pr, cornerWidth: 10, cornerHeight: 10, transform: nil)
+            let pillFill = isSelected
+                ? TFNS.dynamic(dark: 0x1E293B, light: 0xEFF6FF)
+                : TFNS.editorBG
+            let pillStroke = isSelected
+                ? TFNS.blue500
+                : TFNS.dynamic(dark: 0xFFFFFF, light: 0x000000, darkAlpha: 0.16, lightAlpha: 0.16)
             ctx.saveGState()
-            ctx.addPath(pp); ctx.setFillColor((isSelected ? TFNS.hex(0x1E293B) : TFNS.editorBG).cgColor); ctx.fillPath()
-            ctx.addPath(pp); ctx.setStrokeColor((isSelected ? TFNS.blue500 : NSColor.white.withAlphaComponent(0.16)).cgColor); ctx.setLineWidth(1); ctx.strokePath()
+            ctx.addPath(pp); ctx.setFillColor(pillFill.cgColor); ctx.fillPath()
+            ctx.addPath(pp); ctx.setStrokeColor(pillStroke.cgColor); ctx.setLineWidth(1)
+            if trimmed.isEmpty { ctx.setLineDash(phase: 0, lengths: [3, 2]) }
+            ctx.strokePath()
             ctx.restoreGState()
-            (trimmed as NSString).draw(at: CGPoint(x: geom.labelPosition.x - sz.width / 2, y: geom.labelPosition.y - sz.height / 2), withAttributes: attrs)
+            (displayStr as NSString).draw(at: CGPoint(x: geom.labelPosition.x - sz.width / 2, y: geom.labelPosition.y - sz.height / 2), withAttributes: attrs)
             NSGraphicsContext.restoreGraphicsState()
         }
+    }
+
+    private static func drawEndpointHandle(in ctx: CGContext, at pt: CGPoint) {
+        let r: CGFloat = 5.5
+        let rect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
+        ctx.saveGState()
+        ctx.setFillColor(TFNS.blue500.cgColor)
+        ctx.setStrokeColor(NSColor.white.cgColor)
+        ctx.setLineWidth(1.8)
+        ctx.fillEllipse(in: rect)
+        ctx.strokeEllipse(in: rect)
+        ctx.restoreGState()
+    }
+
+    private static func drawResizeHandles(in ctx: CGContext, for node: FlowNode) {
+        ctx.saveGState()
+        let hs: CGFloat = 7
+        for handle in ResizeHandle.allCases {
+            let pt = DiagramGeometry.resizeHandlePoint(of: node.rect, handle: handle)
+            let rect = CGRect(x: pt.x - hs / 2, y: pt.y - hs / 2, width: hs, height: hs)
+            let path = CGPath(roundedRect: rect, cornerWidth: 2, cornerHeight: 2, transform: nil)
+            ctx.addPath(path); ctx.setFillColor(TFNS.editorBG.cgColor); ctx.fillPath()
+            ctx.addPath(path); ctx.setStrokeColor(TFNS.blue500.cgColor); ctx.setLineWidth(1.6); ctx.strokePath()
+        }
+        ctx.restoreGState()
     }
 
     private static func drawTempPolyline(in ctx: CGContext, points: [CGPoint]) {

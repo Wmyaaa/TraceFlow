@@ -59,6 +59,7 @@ extension TextCanvasView {
                 number.draw(at: NSPoint(x: stickyOffset + gutterWidth - 16 - numberSize.width,
                                         y: y + max(0, (lineHeight - numberSize.height) / 2)),
                             withAttributes: numberAttributes)
+                drawGutterChangeMarker(docLine: vl.docLine, y: y, stickyOffset: stickyOffset, session: session)
             }
 
             // 选区高亮：每个选区各画各的（列选择已展开成每行一个选区）
@@ -168,6 +169,7 @@ extension TextCanvasView {
                 number.draw(at: NSPoint(x: stickyOffset + gutterWidth - 16 - size.width,
                                         y: y + max(0, (lineHeight - size.height) / 2)),
                             withAttributes: attrs)
+                drawGutterChangeMarker(docLine: vl.docLine, y: y, stickyOffset: stickyOffset, session: session)
             }
         }
 
@@ -191,6 +193,22 @@ extension TextCanvasView {
             let vp = visualPosition(for: displayCursor)
             let y = CGFloat(vp.visualIndex) * lineHeight
             fillRect(NSRect(x: vp.x, y: y + 1, width: 2, height: lineHeight - 2), color)
+        }
+    }
+
+    /// 行号槽右侧 Git 风格变更竖条（新增行绿色、修改行蓝色，保存后自动清除）
+    private func drawGutterChangeMarker(docLine: Int, y: CGFloat, stickyOffset: CGFloat, session: EditorSession) {
+        guard gutterWidth > 0 else { return }
+        let barColor: NSColor?
+        if session.addedLines.contains(docLine) {
+            barColor = TFNS.dynamic(dark: 0x22C55E, light: 0x16A34A)
+        } else if session.modifiedLines.contains(docLine) {
+            barColor = TFNS.dynamic(dark: 0x3B82F6, light: 0x2563EB)
+        } else {
+            barColor = nil
+        }
+        if let color = barColor {
+            fillRect(NSRect(x: stickyOffset + gutterWidth - 4, y: y + 1, width: 3, height: lineHeight - 2), color)
         }
     }
 

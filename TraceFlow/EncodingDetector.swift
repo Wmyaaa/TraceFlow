@@ -298,7 +298,9 @@ enum EncodingDetector {
                 return isValidUTF8(ptr, count: checkLen, allowTrailingPartial: false)
             }
             if !valid { return false }
-            carry = splitCount > 0 ? combined.suffix(splitCount) : Data()
+            // 必须用 Data(...) 重新拷贝为 startIndex == 0 的独立缓冲，
+            // 否则 Data.suffix() 返回的切片会保留原 startIndex，多次叠加后下标访问触发越界崩溃
+            carry = splitCount > 0 ? Data(combined.suffix(splitCount)) : Data()
         }
     }
 
@@ -307,7 +309,7 @@ enum EncodingDetector {
         guard count > 0 else { return 0 }
         let maxLookback = min(3, count)
         for back in 1...maxLookback {
-            let idx = count - back
+            let idx = data.index(data.endIndex, offsetBy: -back)
             let b = data[idx]
             if b <= 0x7F { return 0 }
             if (b & 0xC0) == 0x80 { continue }

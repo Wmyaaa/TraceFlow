@@ -6,6 +6,9 @@ import Combine
 final class Store: ObservableObject {
     
     @Published var clips: [ClipItem] = []
+    @Published var totalClipCount: Int = 0
+    @Published var isLoadingMoreClips: Bool = false
+    static let clipPageSize: Int = 120
     @Published var documents: [DocumentInfo] = []
     @Published var edges: [LineageEdge] = []
     @Published var tags: [TagInfo] = []
@@ -113,6 +116,12 @@ final class Store: ObservableObject {
             LaunchAtLogin.setEnabled(launchAtLogin)
         }
     }
+    @Published var enableDiagnosticsLog: Bool {
+        didSet {
+            UserDefaults.standard.set(enableDiagnosticsLog, forKey: SettingsKey.enableDiagnosticsLog)
+            tfLog("诊断日志开关变更: \(enableDiagnosticsLog)", category: "SYS")
+        }
+    }
     @Published var showMenuBarIcon: Bool {
         didSet {
             UserDefaults.standard.set(showMenuBarIcon, forKey: SettingsKey.showMenuBarIcon)
@@ -170,6 +179,7 @@ final class Store: ObservableObject {
         wakeHotkey = HotKey.decode(defaults.string(forKey: SettingsKey.wakeHotkey)) ?? .defaultWake
         quickPasteHotkey = HotKey.decode(defaults.string(forKey: SettingsKey.quickPasteHotkey)) ?? .defaultQuickPaste
         launchAtLogin = defaults.object(forKey: SettingsKey.launchAtLogin) as? Bool ?? false
+        enableDiagnosticsLog = defaults.object(forKey: SettingsKey.enableDiagnosticsLog) as? Bool ?? true
         showMenuBarIcon = defaults.object(forKey: SettingsKey.showMenuBarIcon) as? Bool ?? true
         let initialTheme = AppThemeMode(rawValue: defaults.string(forKey: SettingsKey.appThemeMode) ?? "") ?? .dark
         appThemeMode = initialTheme
@@ -189,32 +199,89 @@ final class Store: ObservableObject {
         refreshOfflineStatus()
         applyStorageDuration()
         DispatchQueue.main.async { [weak self] in
-            self?.setupSystemAppearanceObserver()
-            self?.applyEffectiveAppAppearance()
+            guard let self else { return }
+            self.setupSystemAppearanceObserver()
+            self.applyEffectiveAppAppearance()
+            self.logDiagnosticsSnapshot()
         }
     }
     
     // MARK: - 载入
     
     func reload() {
-        let loaded = db.fetchClips()
+        let limit = max(Self.clipPageSize, clips.count)
+        let loaded = db.fetchClips(limit: limit, offset: 0)
+        let total = db.clipCount()
         let docs = db.fetchDocuments()
         let allEdges = db.fetchEdges()
         let allTags = db.allTags()
         DispatchQueue.main.async {
             self.clips = loaded
+            self.totalClipCount = total
             self.documents = docs
             self.edges = allEdges
             self.tags = allTags
             if self.selectedClipID == nil { self.selectedClipID = loaded.first?.id }
+            tfLog("Store.reload completed: loaded=\(loaded.count), totalInDB=\(total)", category: "STORE")
         }
     }
-    
+
     func reloadOnMain() {
-        clips = db.fetchClips()
+        let limit = max(Self.clipPageSize, clips.count)
+        clips = db.fetchClips(limit: limit, offset: 0)
+        totalClipCount = db.clipCount()
         documents = db.fetchDocuments()
         edges = db.fetchEdges()
         tags = db.allTags()
+        tfLog("Store.reloadOnMain: loaded=\(clips.count), totalInDB=\(totalClipCount)", category: "STORE")
+    }
+
+    /// 真正的 SQLite 分页加载：滚动接近已加载末尾时按页追加，支持 19,000+ 条完整流畅浏览
+    func loadMoreClips(batchSize: Int = Store.clipPageSize) {
+        guard !isLoadingMoreClips else { return }
+        if totalClipCount == 0 {
+            totalClipCount = db.clipCount()
+        }
+        guard clips.count < totalClipCount else { return }
+        isLoadingMoreClips = true
+        let offset = clips.count
+        let t0 = CFAbsoluteTimeGetCurrent()
+        tfLog("loadMoreClips START: offset=\(offset), batch=\(batchSize), totalInDB=\(totalClipCount)", category: "CLIP-PAGE")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let more = self.db.fetchClips(limit: batchSize, offset: offset)
+            let total = self.db.clipCount()
+            let ms = String(format: "%.1f", (CFAbsoluteTimeGetCurrent() - t0) * 1000)
+            DispatchQueue.main.async {
+                self.totalClipCount = total
+                let beforeCount = self.clips.count
+                if !more.isEmpty {
+                    let existing = Set(self.clips.map(\.id))
+                    let fresh = more.filter { !existing.contains($0.id) }
+                    if !fresh.isEmpty {
+                        self.clips.append(contentsOf: fresh)
+                    }
+                }
+                self.isLoadingMoreClips = false
+                tfLog("loadMoreClips END: +\(self.clips.count - beforeCount) rows (loaded=\(self.clips.count)/\(total)) in \(ms)ms", category: "CLIP-PAGE")
+            }
+        }
+    }
+
+    func logDiagnosticsSnapshot() {
+        let dbTotal = db.clipCount()
+        DiagnosticsLogger.shared.logSystemSnapshot(
+            clipCount: dbTotal,
+            loadedCount: clips.count,
+            tagCount: tags.count,
+            docCount: documents.count,
+            edgeCount: edges.count,
+            themeMode: appThemeMode.rawValue,
+            wheelStep: wheelStep,
+            cardWidth: cardWidth,
+            capacityMode: "\(capacityMode.rawValue)(\(capacityLimit))",
+            storageDuration: storageDuration.rawValue
+        )
     }
     
     // MARK: - 剪贴板摄入
@@ -267,8 +334,16 @@ final class Store: ObservableObject {
                     self.historyImportStatus = ""
                     self.isImportingHistory = false
                     self.lastImportSummary = finalSummary
+                    if result.imported > 0 {
+                        self.onlyFavorites = false
+                        self.kindFilter = nil
+                        self.activeTagFilter = nil
+                        self.searchText = ""
+                    }
                     self.reloadOnMain()
                     self.refreshOfflineStatus()
+                    tfLog("importHistory finished: \(finalSummary.descriptionText)", category: "IMPORT")
+                    self.logDiagnosticsSnapshot()
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -452,21 +527,6 @@ final class Store: ObservableObject {
         return URL(fileURLWithPath: doc.path)
     }
     
-    func logDiagnosticsSnapshot() {
-        DiagnosticsLogger.shared.logSystemSnapshot(
-            clipCount: db.clipCount(),
-            loadedCount: clips.count,
-            tagCount: tags.count,
-            docCount: documents.count,
-            edgeCount: edges.count,
-            themeMode: appThemeMode.rawValue,
-            wheelStep: wheelStep,
-            cardWidth: cardWidth,
-            capacityMode: capacityMode.rawValue,
-            storageDuration: storageDuration.rawValue
-        )
-    }
-
     func refreshOfflineStatus() {
         var offline = Set<String>()
         for item in clips where item.kind == .file || item.kind == .image {

@@ -1123,22 +1123,26 @@ private struct EditorTabItem: View {
     /// 命中区域撑满标签栏高度，避免顶部标题栏区域遮住可点击部分。
     private var closeButton: some View {
         ZStack {
-            Image(systemName: "xmark")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundColor(closeHover
-                                 ? TF.inkStrong
-                                 : (session.isDirty
-                                    ? TF.amber
-                                    : isActive ? TF.inkMuted : TF.inkSubtle))
-                .frame(width: 16, height: 16)
-                .background(RoundedRectangle(cornerRadius: 4)
-                    .fill(closeHover ? TF.surfaceActive : Color.clear))
+            if session.isDirty && !closeHover {
+                Circle()
+                    .fill(TF.blue500)
+                    .frame(width: 7, height: 7)
+            } else {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(closeHover
+                                     ? TF.inkStrong
+                                     : isActive ? TF.inkMuted : TF.inkSubtle)
+                    .frame(width: 16, height: 16)
+                    .background(RoundedRectangle(cornerRadius: 4)
+                        .fill(closeHover ? TF.surfaceActive : Color.clear))
+            }
         }
         .frame(minWidth: 18, maxWidth: 18, maxHeight: .infinity, alignment: .center)
         .contentShape(Rectangle())
         .onHover { closeHover = $0 }
         .onTapGesture(perform: onClose)
-        .help(session.isDirty ? "关闭（有未保存的修改）" : "关闭标签页")
+        .help(session.isDirty ? "有未保存的修改（点击关闭）" : "关闭标签页")
     }
 }
 

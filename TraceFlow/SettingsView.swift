@@ -985,7 +985,6 @@ struct DrawingSettingsView: View {
 
 struct GeneralSettingsView: View {
     @EnvironmentObject var store: Store
-    @AppStorage(SettingsKey.enableDiagnosticsLog) private var diagnosticsLogEnabled = true
     @State private var trusted = Permissions.isTrusted
 
     var body: some View {
@@ -1059,7 +1058,7 @@ struct GeneralSettingsView: View {
             TFSection(title: "诊断与日志") {
                 TFRow(label: "启用详细诊断日志",
                       helper: "记录系统环境、SQLite 分页加载、剪贴板滚轮/回弹堆栈等运行日志，便于定位问题。") {
-                    TFSwitch(isOn: $diagnosticsLogEnabled)
+                    TFSwitch(isOn: $store.enableDiagnosticsLog)
                 }
                 TFRowDivider()
                 VStack(alignment: .leading, spacing: 10) {

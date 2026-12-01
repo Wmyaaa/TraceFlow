@@ -15,14 +15,14 @@ private struct DarkMultilineTextField: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = true
-        scroll.backgroundColor = TFNS.hex(0x252526)
+        scroll.backgroundColor = TFNS.editorBG
 
         let tv = NSTextView()
         tv.isRichText = false
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.drawsBackground = true
-        tv.backgroundColor = TFNS.hex(0x252526)
-        tv.textColor = .white
+        tv.backgroundColor = TFNS.editorBG
+        tv.textColor = TFNS.imeText
         tv.insertionPointColor = TFNS.blue400
         tv.font = NSFont.systemFont(ofSize: 12)
         tv.textContainerInset = NSSize(width: 4, height: 5)
@@ -110,7 +110,7 @@ struct DiagramPaletteSidebar: View {
                             HStack(spacing: 6) {
                                 Image(systemName: tpl == .blank ? "plus.square" : "sparkles")
                                     .font(.system(size: 11)).foregroundColor(TF.blue400)
-                                Text(tpl.label).font(.system(size: 11.5)).foregroundColor(Color.white.opacity(0.82))
+                                Text(tpl.label).font(.system(size: 11.5)).foregroundColor(TF.ink)
                                 Spacer()
                             }
                             .padding(.horizontal, 8).padding(.vertical, 6)
@@ -128,7 +128,7 @@ struct DiagramPaletteSidebar: View {
 
     private func sectionHeader(_ title: String, hint: String) -> some View {
         HStack {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(Color(hex: 0x7D8594))
+            Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(TF.inkSubtle)
             Spacer()
             Text(hint).font(.system(size: 10)).foregroundColor(TF.inkFaint)
         }
@@ -143,11 +143,11 @@ private struct PaletteShapeCard: View {
     var body: some View {
         VStack(spacing: 5) {
             FlowShapeMiniGlyph(shape: shape, size: CGSize(width: 44, height: 22))
-            Text(shape.label).font(.system(size: 11.5)).foregroundColor(Color.white.opacity(0.86))
-            Text(shape.subtitle).font(.system(size: 9.5)).foregroundColor(Color(hex: 0x7D8594))
+            Text(shape.label).font(.system(size: 11.5)).foregroundColor(TF.ink)
+            Text(shape.subtitle).font(.system(size: 9.5)).foregroundColor(TF.inkSubtle)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 4)
-        .background(RoundedRectangle(cornerRadius: 8).fill(hovered ? Color(hex: 0x2B2B2F) : TF.tabInactive))
+        .background(RoundedRectangle(cornerRadius: 8).fill(hovered ? TF.surfaceHover : TF.tabInactive))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(hovered ? TF.blue400.opacity(0.6) : TF.hairline, lineWidth: 1))
         .onHover { hovered = $0 }
     }
@@ -160,17 +160,17 @@ private struct PaletteClipCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text(clip.displayTitle.tfTruncate(22)).font(.system(size: 11.5, weight: .medium)).foregroundColor(Color(hex: 0xE2E8F0)).lineLimit(1)
+                Text(clip.displayTitle.tfTruncate(22)).font(.system(size: 11.5, weight: .medium)).foregroundColor(TF.inkStrong).lineLimit(1)
                 Spacer(minLength: 0)
                 if let tag = clip.userTags.first {
                     Text("#\(tag)").font(.system(size: 9.5, weight: .medium)).foregroundColor(TF.blue400)
                         .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(TF.blue500.opacity(0.16)))
                 }
             }
-            Text(clip.sourceName.isEmpty ? "剪贴板" : clip.sourceName).font(.system(size: 10)).foregroundColor(Color(hex: 0x7D8594)).lineLimit(1)
+            Text(clip.sourceName.isEmpty ? "剪贴板" : clip.sourceName).font(.system(size: 10)).foregroundColor(TF.inkSubtle).lineLimit(1)
         }
         .padding(.horizontal, 8).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 7).fill(hovered ? Color(hex: 0x2A2C32) : TF.tabInactive))
+        .background(RoundedRectangle(cornerRadius: 7).fill(hovered ? TF.surfaceHover : TF.tabInactive))
         .overlay(RoundedRectangle(cornerRadius: 7).stroke(hovered ? TF.blue400.opacity(0.65) : TF.blue500.opacity(0.22), lineWidth: 1))
         .onHover { hovered = $0 }
     }
@@ -184,14 +184,14 @@ struct FlowShapeMiniGlyph: View {
         Canvas { ctx, sz in
             let rect = CGRect(origin: .zero, size: sz).insetBy(dx: 2.5, dy: 2.5)
             let p = Path(DiagramRenderer.shapePath(for: shape, in: rect))
-            ctx.fill(p, with: .color(Color(hex: shape.defaultColor.fillHex)))
-            ctx.stroke(p, with: .color(Color(hex: shape.defaultColor.strokeHex)), lineWidth: 1.4)
+            ctx.fill(p, with: .color(shape.defaultColor.fillSwiftUI))
+            ctx.stroke(p, with: .color(shape.defaultColor.strokeSwiftUI), lineWidth: 1.4)
             if shape == .subroutine {
                 let inset: CGFloat = max(4, rect.width * 0.14)
                 var lines = Path()
                 lines.move(to: CGPoint(x: rect.minX + inset, y: rect.minY)); lines.addLine(to: CGPoint(x: rect.minX + inset, y: rect.maxY))
                 lines.move(to: CGPoint(x: rect.maxX - inset, y: rect.minY)); lines.addLine(to: CGPoint(x: rect.maxX - inset, y: rect.maxY))
-                ctx.stroke(lines, with: .color(Color(hex: shape.defaultColor.strokeHex)), lineWidth: 1.0)
+                ctx.stroke(lines, with: .color(shape.defaultColor.strokeSwiftUI), lineWidth: 1.0)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -280,7 +280,7 @@ struct DiagramWorkspaceView: View {
                 Image(systemName: symbol).font(.system(size: 11))
                 Text(label).font(.system(size: 11.5))
             }
-            .foregroundColor(disabled ? Color.white.opacity(0.28) : (active || accent ? Color(hex: 0x93C5FD) : TF.inkMuted))
+            .foregroundColor(disabled ? TF.inkFaint : (active || accent ? TF.blue400 : TF.inkMuted))
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(RoundedRectangle(cornerRadius: 6).fill(active ? TF.blue500.opacity(0.22) : (accent ? TF.blue500.opacity(0.14) : TF.surfaceSubtle)))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(active || accent ? TF.blue500.opacity(0.4) : Color.clear, lineWidth: 1))
@@ -298,7 +298,7 @@ struct DiagramWorkspaceView: View {
             Button { session.resetZoom() } label: {
                 Text("\(Int((session.viewportZoom * 100).rounded()))%")
                     .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundColor(Color.white.opacity(0.82))
+                    .foregroundColor(TF.ink)
                     .frame(minWidth: 44, minHeight: 24)
             }
             .buttonStyle(.plain)
@@ -306,7 +306,7 @@ struct DiagramWorkspaceView: View {
             hudPill(symbol: "viewfinder", label: "适配") { session.requestFitToView() }
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x18181A).opacity(0.9)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(TF.popupBG.opacity(0.95)))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(TF.border10, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.45), radius: 10, x: 0, y: 4)
     }
@@ -317,7 +317,7 @@ struct DiagramWorkspaceView: View {
                 Image(systemName: symbol).font(.system(size: 11))
                 if let label { Text(label).font(.system(size: 11.5)) }
             }
-            .foregroundColor(active ? Color(hex: 0x93C5FD) : TF.inkMuted)
+            .foregroundColor(active ? TF.blue400 : TF.inkMuted)
             .padding(.horizontal, label == nil ? 7 : 9).frame(height: 24)
             .background(RoundedRectangle(cornerRadius: 6).fill(active ? TF.blue500.opacity(0.22) : Color.clear))
         }
@@ -338,9 +338,9 @@ struct DiagramWorkspaceView: View {
             Text("·")
             Text("\(fitKey) 适配 · \(snapKey) 网格")
         }
-        .font(.system(size: 10.5)).foregroundColor(Color.white.opacity(0.48))
+        .font(.system(size: 10.5)).foregroundColor(TF.inkSubtle)
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: 0x18181A).opacity(0.84)))
+        .background(RoundedRectangle(cornerRadius: 7).fill(TF.popupBG.opacity(0.90)))
         .overlay(RoundedRectangle(cornerRadius: 7).stroke(TF.hairline, lineWidth: 1))
         .allowsHitTesting(false)
     }
@@ -400,7 +400,7 @@ private struct DropShapePickerOverlay: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("✦ 选择要生成的图元").font(.system(size: 11, weight: .semibold)).foregroundColor(Color(hex: 0xE2E8F0))
+                Text("✦ 选择要生成的图元").font(.system(size: 11, weight: .semibold)).foregroundColor(TF.inkStrong)
                 Spacer()
                 Button { session.cancelPendingConnect() } label: {
                     Image(systemName: "xmark").font(.system(size: 9.5, weight: .bold))
@@ -424,10 +424,10 @@ private struct DropShapePickerOverlay: View {
                 Spacer()
                 Text("1~6 / Esc").font(.system(size: 9.5, design: .monospaced))
             }
-            .font(.system(size: 10)).foregroundColor(Color(hex: 0x7D8594))
+            .font(.system(size: 10)).foregroundColor(TF.inkSubtle)
         }
         .padding(8).frame(width: pickerW)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Color(hex: 0x202124).opacity(0.97)))
+        .background(RoundedRectangle(cornerRadius: 11).fill(TF.popupBG.opacity(0.98)))
         .overlay(RoundedRectangle(cornerRadius: 11).stroke(TF.blue400.opacity(0.5), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.62), radius: 18, x: 0, y: 8)
         .position(position)
@@ -450,7 +450,7 @@ private struct DropPickerItem: View {
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 6).padding(.horizontal, 2)
                 Text("\(index)").font(.system(size: 9, design: .monospaced))
-                    .foregroundColor(Color.white.opacity(0.36)).padding(.top, 3).padding(.trailing, 4)
+                    .foregroundColor(TF.inkFaint).padding(.top, 3).padding(.trailing, 4)
             }
             .background(RoundedRectangle(cornerRadius: 7).fill(hovered ? TF.blue500.opacity(0.22) : TF.tabInactive))
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(hovered ? TF.blue400 : TF.hairline, lineWidth: 1))
@@ -491,7 +491,7 @@ private struct NodeQuickBarOverlay: View {
             ForEach(FlowNodeColor.allCases) { color in
                 Button { session.setNodeColor(node.id, color: color) } label: {
                     Circle().fill(color.swatchColor).frame(width: 13, height: 13)
-                        .overlay(Circle().stroke(node.color == color ? Color.white : Color.white.opacity(0.2), lineWidth: node.color == color ? 1.8 : 1))
+                        .overlay(Circle().stroke(node.color == color ? Color.white : TF.border10, lineWidth: node.color == color ? 1.8 : 1))
                 }.buttonStyle(.plain).help(color.label)
             }
             Rectangle().fill(TF.border10).frame(width: 1, height: 15).padding(.horizontal, 2)
@@ -500,7 +500,7 @@ private struct NodeQuickBarOverlay: View {
             quickAct("删", danger: true) { session.deleteSelected() }
         }
         .padding(.horizontal, 7).frame(height: barH)
-        .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x1C1D20).opacity(0.95)))
+        .background(RoundedRectangle(cornerRadius: 9).fill(TF.popupBG.opacity(0.96)))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(TF.border10, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.55), radius: 12, x: 0, y: 5)
         .position(barCenter)
@@ -509,7 +509,7 @@ private struct NodeQuickBarOverlay: View {
     private func quickAct(_ title: String, danger: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.system(size: 11))
-                .foregroundColor(danger ? Color(hex: 0xFCA5A5) : TF.inkMuted)
+                .foregroundColor(danger ? TF.danger : TF.inkMuted)
                 .padding(.horizontal, 5).frame(height: 22)
         }.buttonStyle(.plain)
     }
@@ -526,9 +526,9 @@ private struct DiagramInspectorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(headerTitle).font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+                Text(headerTitle).font(.system(size: 12, weight: .semibold)).foregroundColor(TF.inkStrong)
                 Spacer()
-                Text(headerSub).font(.system(size: 10.5)).foregroundColor(Color(hex: 0x7D8594))
+                Text(headerSub).font(.system(size: 10.5)).foregroundColor(TF.inkSubtle)
             }
             .padding(.horizontal, 12).frame(height: 36)
             Rectangle().fill(TF.hairline).frame(height: 1)
@@ -601,15 +601,15 @@ private struct DiagramInspectorView: View {
             inspGroup("剪贴板血缘归因") {
                 if let cid = node.clipID, let clip = store.clips.first(where: { $0.id == cid }) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("🔗 \(clip.displayTitle.tfTruncate(24))").font(.system(size: 11.5, weight: .medium)).foregroundColor(.white)
-                        Text(clip.sourceName.isEmpty ? "剪贴板" : clip.sourceName).font(.system(size: 10.5)).foregroundColor(Color(hex: 0x7D8594))
+                        Text("🔗 \(clip.displayTitle.tfTruncate(24))").font(.system(size: 11.5, weight: .medium)).foregroundColor(TF.inkStrong)
+                        Text(clip.sourceName.isEmpty ? "剪贴板" : clip.sourceName).font(.system(size: 10.5)).foregroundColor(TF.inkSubtle)
                         inspChip("移除血缘关联", active: false) { session.removeClip(fromNode: node.id) }
                     }
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 7).fill(TF.tabInactive))
                     .overlay(RoundedRectangle(cornerRadius: 7).stroke(TF.blue500.opacity(0.3), lineWidth: 1))
                 } else {
-                    Text("从左侧「元件库」拖入任意剪贴板条目到此节点即可建立血缘关联。").font(.system(size: 11)).foregroundColor(Color(hex: 0x7D8594))
+                    Text("从左侧「元件库」拖入任意剪贴板条目到此节点即可建立血缘关联。").font(.system(size: 11)).foregroundColor(TF.inkSubtle)
                 }
             }
             HStack(spacing: 6) {
@@ -623,7 +623,7 @@ private struct DiagramInspectorView: View {
         VStack(alignment: .leading, spacing: 14) {
             inspGroup("分支标签") {
                 TextField("例如：是 / 否 / 超时", text: Binding(get: { edge.label }, set: { session.setEdgeLabel(edge.id, label: $0) }))
-                    .textFieldStyle(.plain).font(.system(size: 12)).foregroundColor(.white)
+                    .textFieldStyle(.plain).font(.system(size: 12)).foregroundColor(TF.inkStrong)
                     .padding(.horizontal, 8).padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: 6).fill(TF.tabInactive))
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(TF.border10, lineWidth: 1))
@@ -639,6 +639,24 @@ private struct DiagramInspectorView: View {
                 }
                 HStack(spacing: 6) {
                     ForEach(FlowEdgeRouting.allCases) { rt in inspChip(rt.label, active: edge.routing == rt) { session.setEdgeRouting(edge.id, routing: rt) } }
+                }
+            }
+            inspGroup("连接端点（也可直接在画布拖动端点圆点）") {
+                HStack(spacing: 5) {
+                    Text("起点").font(.system(size: 11)).foregroundColor(TF.inkSubtle).frame(width: 28, alignment: .leading)
+                    ForEach(FlowPort.allCases, id: \.self) { port in
+                        inspChip(port.label, active: edge.fromPort == port) {
+                            session.reconnectEdge(edge.id, fromPort: port)
+                        }
+                    }
+                }
+                HStack(spacing: 5) {
+                    Text("终点").font(.system(size: 11)).foregroundColor(TF.inkSubtle).frame(width: 28, alignment: .leading)
+                    ForEach(FlowPort.allCases, id: \.self) { port in
+                        inspChip(port.label, active: edge.toPort == port) {
+                            session.reconnectEdge(edge.id, toPort: port)
+                        }
+                    }
                 }
             }
             inspGroup("连线颜色") {
@@ -676,7 +694,7 @@ private struct DiagramInspectorView: View {
     private var canvasInspector: some View {
         VStack(alignment: .leading, spacing: 14) {
             inspGroup("当前文档") {
-                Text(editorSession.title).font(.system(size: 12, design: .monospaced)).foregroundColor(.white)
+                Text(editorSession.title).font(.system(size: 12, design: .monospaced)).foregroundColor(TF.inkStrong)
                     .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 6).fill(TF.tabInactive))
             }
@@ -695,13 +713,13 @@ private struct DiagramInspectorView: View {
 
     private func inspGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(Color(hex: 0x7D8594))
+            Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(TF.inkSubtle)
             content()
         }
     }
     private func inspChip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 11)).foregroundColor(active ? .white : Color.white.opacity(0.78))
+            Text(title).font(.system(size: 11)).foregroundColor(active ? TF.inkStrong : TF.inkMuted)
                 .frame(maxWidth: .infinity).frame(height: 26)
                 .background(RoundedRectangle(cornerRadius: 6).fill(active ? TF.blue500.opacity(0.24) : TF.tabInactive))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? TF.blue500 : TF.hairline, lineWidth: 1))
@@ -709,7 +727,7 @@ private struct DiagramInspectorView: View {
     }
     private func dangerBtn(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 11.5)).foregroundColor(Color(hex: 0xFCA5A5))
+            Text(title).font(.system(size: 11.5)).foregroundColor(TF.danger)
                 .frame(maxWidth: .infinity).frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0xE06C75).opacity(0.15)))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: 0xE06C75).opacity(0.4), lineWidth: 1))
@@ -717,17 +735,17 @@ private struct DiagramInspectorView: View {
     }
     private func toggleRow(_ label: String, isOn: Binding<Bool>) -> some View {
         HStack {
-            Text(label).font(.system(size: 12)).foregroundColor(Color.white.opacity(0.84))
+            Text(label).font(.system(size: 12)).foregroundColor(TF.ink)
             Spacer()
             TFSwitch(isOn: isOn)
         }
     }
     private func geomField(_ label: String, value: Int, onCommit: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 4) {
-            Text(label).font(.system(size: 10.5)).foregroundColor(Color(hex: 0x7D8594))
+            Text(label).font(.system(size: 10.5)).foregroundColor(TF.inkSubtle)
             TextField("", value: Binding(get: { value }, set: { onCommit($0) }), formatter: NumberFormatter())
                 .textFieldStyle(.plain).font(.system(size: 11.5, design: .monospaced))
-                .foregroundColor(.white).multilineTextAlignment(.trailing)
+                .foregroundColor(TF.inkStrong).multilineTextAlignment(.trailing)
         }
         .padding(.horizontal, 7).padding(.vertical, 5)
         .background(RoundedRectangle(cornerRadius: 6).fill(TF.tabInactive))
@@ -744,23 +762,23 @@ struct DiagramStatusBar: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text("\(session.document.nodes.count) 个节点 · \(session.document.edges.count) 条连线").foregroundColor(Color.white.opacity(0.72))
+                Text("\(session.document.nodes.count) 个节点 · \(session.document.edges.count) 条连线").foregroundColor(TF.inkMuted)
                 Text(selectionSummary).foregroundColor(TF.inkSubtle)
                 HStack(spacing: 4) {
                     Image(systemName: "link").font(.system(size: 10, weight: .semibold)).foregroundColor(TF.blue400)
                     Text("\(session.lineageCount) 处血缘引用").foregroundColor(TF.blue400)
                 }
                 if let toast = session.statusToast {
-                    Text(toast).foregroundColor(Color(hex: 0x93C5FD)).lineLimit(1)
+                    Text(toast).foregroundColor(TF.blue400).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
             HStack(spacing: 8) {
                 Button { editorSession.save() } label: {
                     Text("撤销栈: \(session.undoStack.count) · \(session.isDirty ? "已修改" : "已保存")")
-                        .foregroundColor(session.isDirty ? Color(hex: 0xE5C07B) : Color.white.opacity(0.72))
+                        .foregroundColor(session.isDirty ? TF.amber : TF.inkMuted)
                         .padding(.horizontal, 7).frame(height: 20)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(session.isDirty ? Color(hex: 0xE5C07B).opacity(0.15) : TF.surfaceSubtle))
+                        .background(RoundedRectangle(cornerRadius: 4).fill(session.isDirty ? TF.amber.opacity(0.15) : TF.surfaceSubtle))
                 }.buttonStyle(.plain)
 
                 Button { session.document.canvas.snapToGrid.toggle() } label: {
@@ -803,7 +821,7 @@ private struct DiagramJSONPreviewSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("持久化文件结构（\(title)）").font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
+                Text("持久化文件结构（\(title)）").font(.system(size: 14, weight: .semibold)).foregroundColor(TF.inkStrong)
                 Spacer()
                 TFButton(title: "复制 JSON") {
                     NSPasteboard.general.clearContents()
@@ -813,13 +831,13 @@ private struct DiagramJSONPreviewSheet: View {
                 TFButton(title: "关闭") { dismiss() }
             }
             ScrollView {
-                Text(jsonString).font(.system(size: 11.5, design: .monospaced)).foregroundColor(Color(hex: 0xCBD5E1))
+                Text(jsonString).font(.system(size: 11.5, design: .monospaced)).foregroundColor(TF.ink)
                     .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
             }
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x18181A)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(TF.editorBG))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(TF.hairline, lineWidth: 1))
         }
         .padding(18).frame(width: 560, height: 460)
-        .background(TF.popover).preferredColorScheme(.dark)
+        .background(TF.popover)
     }
 }

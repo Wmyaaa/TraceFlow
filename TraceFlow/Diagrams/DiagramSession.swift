@@ -337,6 +337,30 @@ final class DiagramSession: ObservableObject, Identifiable {
         commit(desc: "修改连线颜色") { if let idx = document.edges.firstIndex(where: { $0.id == edgeID }) { document.edges[idx].color = color } }
     }
 
+    /// 切换已有连线的起点/终点节点或连接端口（支持撤销）
+    func reconnectEdge(_ edgeID: String,
+                       from newFromID: String? = nil,
+                       fromPort newFromPort: FlowPort? = nil,
+                       to newToID: String? = nil,
+                       toPort newToPort: FlowPort? = nil) {
+        guard let current = document.edges.first(where: { $0.id == edgeID }) else { return }
+        let targetFrom = newFromID ?? current.from
+        let targetTo = newToID ?? current.to
+        let targetFromPort = newFromPort ?? current.fromPort
+        let targetToPort = newToPort ?? current.toPort
+        guard targetFrom != targetTo else { return }
+        guard targetFrom != current.from || targetTo != current.to ||
+              targetFromPort != current.fromPort || targetToPort != current.toPort else { return }
+        commit(desc: "切换连线端点") {
+            guard let idx = document.edges.firstIndex(where: { $0.id == edgeID }) else { return }
+            document.edges[idx].from = targetFrom
+            document.edges[idx].fromPort = targetFromPort
+            document.edges[idx].to = targetTo
+            document.edges[idx].toPort = targetToPort
+        }
+        showToast("已更新连线端点")
+    }
+
     func deleteSelected() {
         if let eid = selectedEdgeID {
             commit(desc: "删除连线") { document.edges.removeAll { $0.id == eid }; selectedEdgeID = nil }
