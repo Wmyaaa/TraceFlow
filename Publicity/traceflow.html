@@ -222,15 +222,33 @@
     }
     .icon-btn:hover { background: var(--hover-bg); }
     .btn-download {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       padding: 6px 14px;
       border-radius: 8px;
       font-size: 13px;
       font-weight: 500;
       background: var(--blue-500);
       color: #fff;
+      text-decoration: none;
       transition: filter 0.15s ease;
     }
     .btn-download:hover { filter: brightness(1.08); }
+    .hero-cta-wrap {
+      margin-top: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    .btn-download-lg {
+      padding: 9px 20px;
+      font-size: 14px;
+      border-radius: 9px;
+      box-shadow: 0 8px 24px rgba(59, 130, 246, 0.28);
+    }
 
     /* ==========================================================================
        3. 紧凑 Hero + 1:1 真实主窗口 (Editor + Flowchart)
@@ -1227,7 +1245,7 @@
 
       <div class="nav-actions">
         <button id="theme-btn" class="icon-btn" title="切换亮色 / 暗色模式" aria-label="切换主题">🌙</button>
-        <button class="btn-download" onclick="showToast('TraceFlow v1.0 (macOS 12+ Apple Silicon 原生包)')">下载 macOS 版</button>
+        <a class="btn-download" href="https://github.com/Wmyaaa/TraceFlow" target="_blank" rel="noopener noreferrer">下载 macOS 版</a>
       </div>
     </div>
   </header>
@@ -1241,6 +1259,9 @@
         <p class="hero-sub">
           大文件多工作区代码编辑器、原生程序流程图画板与毛玻璃悬浮剪贴板合而为一。点击下方标签页、侧边栏目录或连线，直接体验真实程序界面。
         </p>
+        <div class="hero-cta-wrap">
+          <a class="btn-download btn-download-lg" href="https://github.com/Wmyaaa/TraceFlow" target="_blank" rel="noopener noreferrer">下载 macOS 版</a>
+        </div>
       </div>
 
       <!-- 1:1 真实 TraceFlow 主窗口 -->
@@ -1627,7 +1648,10 @@
         </div>
         <span><strong style="color:var(--page-text);">TraceFlow</strong> · Native macOS Productivity Workbench</span>
       </div>
-      <div>SwiftUI · AppKit · SQLite WAL · 100% 本地离线</div>
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <span>SwiftUI · AppKit · SQLite WAL · 100% 本地离线</span>
+        <a class="btn-download" href="https://github.com/Wmyaaa/TraceFlow" target="_blank" rel="noopener noreferrer">下载 macOS 版</a>
+      </div>
     </div>
   </footer>
 
