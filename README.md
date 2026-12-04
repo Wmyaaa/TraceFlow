@@ -52,7 +52,6 @@
 | **剪贴板** | `Space` | 快速预览当前选中内容 |
 | **剪贴板** | `Esc` | 关闭剪贴板面板 |
 | **编辑器** | `⌘ S` | 保存当前文档 |
-<img width="512" height="512" alt="icon_512x512@1x" src="https://github.com/user-attachments/assets/7cb7e9cc-3e7d-46b2-a367-5d5a9cee3396" />
 | **编辑器** | `⌘ N` / `⌘ W` | 新建 / 关闭标签页 |
 | **流程图** | `双击` / `↩` | 原地编辑选中节点或连线的文字 |
 
