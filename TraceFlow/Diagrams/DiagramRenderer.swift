@@ -182,14 +182,12 @@ enum DiagramRenderer {
         }
 
         let trimmed = edge.label.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty || isSelected {
+        if !trimmed.isEmpty {
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
-            let displayStr = trimmed.isEmpty ? "双击添加文字" : trimmed
-            let textColor = trimmed.isEmpty ? TFNS.gutterText : TFNS.text
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: trimmed.isEmpty ? .regular : .medium), .foregroundColor: textColor]
-            let sz = (displayStr as NSString).size(withAttributes: attrs)
-            let pw = max(32, ceil(sz.width) + 16)
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: TFNS.text]
+            let sz = (trimmed as NSString).size(withAttributes: attrs)
+            let pw = max(28, ceil(sz.width) + 14)
             let pr = CGRect(x: geom.labelPosition.x - pw / 2, y: geom.labelPosition.y - 10, width: pw, height: 20)
             let pp = CGPath(roundedRect: pr, cornerWidth: 10, cornerHeight: 10, transform: nil)
             let pillFill = isSelected
@@ -200,11 +198,9 @@ enum DiagramRenderer {
                 : TFNS.dynamic(dark: 0xFFFFFF, light: 0x000000, darkAlpha: 0.16, lightAlpha: 0.16)
             ctx.saveGState()
             ctx.addPath(pp); ctx.setFillColor(pillFill.cgColor); ctx.fillPath()
-            ctx.addPath(pp); ctx.setStrokeColor(pillStroke.cgColor); ctx.setLineWidth(1)
-            if trimmed.isEmpty { ctx.setLineDash(phase: 0, lengths: [3, 2]) }
-            ctx.strokePath()
+            ctx.addPath(pp); ctx.setStrokeColor(pillStroke.cgColor); ctx.setLineWidth(1); ctx.strokePath()
             ctx.restoreGState()
-            (displayStr as NSString).draw(at: CGPoint(x: geom.labelPosition.x - sz.width / 2, y: geom.labelPosition.y - sz.height / 2), withAttributes: attrs)
+            (trimmed as NSString).draw(at: CGPoint(x: geom.labelPosition.x - sz.width / 2, y: geom.labelPosition.y - sz.height / 2), withAttributes: attrs)
             NSGraphicsContext.restoreGraphicsState()
         }
     }
@@ -282,7 +278,7 @@ enum DiagramRenderer {
     }
 
     static func exportSVG(document: FlowDiagramDocument, includeBackground: Bool = true) -> String {
-        let box = DiagramGeometry.boundingBox(of: document.nodes, padding: 40)
+        let box = DiagramGeometry.boundingBox(of: document.nodes, edges: document.edges, padding: 48)
         let w = Int(ceil(box.width)), h = Int(ceil(box.height))
         let nodeMap = Dictionary(uniqueKeysWithValues: document.nodes.map { ($0.id, $0) })
         var svg = """
@@ -337,15 +333,17 @@ enum DiagramRenderer {
     }
 
     static func exportPNG(document: FlowDiagramDocument, scale: CGFloat = 2.0, includeBackground: Bool = true) -> Data? {
-        let box = DiagramGeometry.boundingBox(of: document.nodes, padding: 40)
+        let box = DiagramGeometry.boundingBox(of: document.nodes, edges: document.edges, padding: 48)
         let pw = max(1, Int(ceil(box.width * scale))), ph = max(1, Int(ceil(box.height * scale)))
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph, bitsPerSample: 8,
                                          samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         rep.size = box.size
+        // NSGraphicsContext(bitmapImageRep:) 已根据 pixelsWide/size.width 自动应用 scale 倍率，
+        // 这里只需按逻辑点高 box.height 翻转 Y 轴（scale=1,-1），不可再乘 scale 导致画面放大裁切
         guard let ctx = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return nil }
         ctx.saveGState()
-        ctx.translateBy(x: 0, y: CGFloat(ph)); ctx.scaleBy(x: scale, y: -scale)
+        ctx.translateBy(x: 0, y: box.height); ctx.scaleBy(x: 1, y: -1)
         if includeBackground { ctx.setFillColor(TFNS.editorBG.cgColor); ctx.fill(CGRect(origin: .zero, size: box.size)) }
         ctx.translateBy(x: -box.minX, y: -box.minY)
         var rs = DiagramRenderState(); rs.showInteractiveChrome = false
@@ -355,7 +353,7 @@ enum DiagramRenderer {
     }
 
     static func exportPDF(document: FlowDiagramDocument, includeBackground: Bool = true) -> Data? {
-        let box = DiagramGeometry.boundingBox(of: document.nodes, padding: 40)
+        let box = DiagramGeometry.boundingBox(of: document.nodes, edges: document.edges, padding: 48)
         var mediaBox = CGRect(origin: .zero, size: box.size)
         let data = NSMutableData()
         guard let consumer = CGDataConsumer(data: data as CFMutableData),

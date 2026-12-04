@@ -727,7 +727,10 @@ final class TextCanvasView: NSView {
                     lastReport = line
                     let progress = Double(line + 1) / Double(max(1, totalLines))
                     let s = targetSession
-                    DispatchQueue.main.async { s?.loadProgress = progress }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self = self, self.layoutGeneration == generation else { return }
+                        s?.loadProgress = progress
+                    }
                 }
             }
             DispatchQueue.main.async { [weak self] in
@@ -738,6 +741,7 @@ final class TextCanvasView: NSView {
                 self.visualLines = lines
                 self.updateLongestLine()
                 self.isLayouting = false
+                targetSession?.loadProgress = nil
                 self.updateSize()
                 self.needsDisplay = true
             }

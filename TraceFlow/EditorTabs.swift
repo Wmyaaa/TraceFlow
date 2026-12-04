@@ -56,6 +56,9 @@ final class EditorTabs: ObservableObject {
     @Published var activeID: String?
     @Published var workspaceURL: URL?
     @Published var alert: TabLifecycleAlert?
+    /// 本地缓存的最近打开文件列表（避免在 SwiftUI App.body 中同步调用 NSDocumentController.recentDocumentURLs 阻塞主线程）
+    @Published var recentFileURLs: [URL] = []
+    private static let recentFilesKey = "tf.recentFilePaths"
     /// 统一对话框（外部修改冲突 / 替换确认 / 保存失败 / 启动恢复）；由 `.tfDialogHost(tabs)` 呈现
     let dialogs = DialogCenter()
     let store: Store
@@ -76,6 +79,7 @@ final class EditorTabs: ObservableObject {
     init(store: Store) {
         self.store = store
         self.workspaceURL = Self.restoredWorkspace()
+        self.recentFileURLs = Self.loadRecentFiles()
         // 启动时自动创建初始文件：有工作区用工作区，否则用默认目录。
         // 绝不能在 init 阶段弹模态面板（NSSavePanel），否则会破坏启动流程、触发 state restoration 崩溃。
         if !restoreSessionIfNeeded() { openInitialDocument() }
@@ -84,6 +88,33 @@ final class EditorTabs: ObservableObject {
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.sessions.forEach { $0.checkDisk() }
+        }
+    }
+
+    func recordRecentFile(_ url: URL) {
+        let std = url.standardizedFileURL
+        var list = recentFileURLs.filter { $0.standardizedFileURL.path != std.path }
+        list.insert(std, at: 0)
+        if list.count > 12 { list = Array(list.prefix(12)) }
+        recentFileURLs = list
+        UserDefaults.standard.set(list.map(\.path), forKey: Self.recentFilesKey)
+        DispatchQueue.global(qos: .utility).async {
+            NSDocumentController.shared.noteNewRecentDocumentURL(std)
+        }
+    }
+
+    func clearRecentFiles() {
+        recentFileURLs.removeAll()
+        UserDefaults.standard.removeObject(forKey: Self.recentFilesKey)
+        DispatchQueue.global(qos: .utility).async {
+            NSDocumentController.shared.clearRecentDocuments(nil)
+        }
+    }
+
+    private static func loadRecentFiles() -> [URL] {
+        let paths = UserDefaults.standard.stringArray(forKey: recentFilesKey) ?? []
+        return paths.compactMap { p in
+            FileManager.default.fileExists(atPath: p) ? URL(fileURLWithPath: p) : nil
         }
     }
 
@@ -192,7 +223,7 @@ final class EditorTabs: ObservableObject {
             if let self = self { self.dialogs.present(spec) } else { DialogFallback.run(spec) }
         }
         session.startDiskWatching()
-        if !untitled { NSDocumentController.shared.noteNewRecentDocumentURL(session.file.url) }
+        if !untitled { recordRecentFile(session.file.url) }
         // 转发 session 的 @Published 变化（showOutline/showMinimap/...），
         // 触发 tabs.objectWillChange，从而刷新 EditorWorkspace 的条件渲染。
         session.objectWillChange

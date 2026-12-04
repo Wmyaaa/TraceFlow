@@ -61,11 +61,15 @@ struct TraceFlowApp: App {
                 Button("新建程序流程图 (.tfflow)") { tabs.openNew(ext: DocumentKind.flowchart.rawValue) }
                 Divider()
                 Menu("打开最近") {
-                    ForEach(NSDocumentController.shared.recentDocumentURLs, id: \.self) { url in
-                        Button(url.lastPathComponent) { tabs.open(url: url) }
+                    if tabs.recentFileURLs.isEmpty {
+                        Text("暂无最近打开的文件")
+                    } else {
+                        ForEach(tabs.recentFileURLs, id: \.self) { url in
+                            Button(url.lastPathComponent) { tabs.open(url: url) }
+                        }
+                        Divider()
+                        Button("清除菜单") { tabs.clearRecentFiles() }
                     }
-                    Divider()
-                    Button("清除菜单") { NSDocumentController.shared.clearRecentDocuments(nil) }
                 }
                 Button("另存为…") { tabs.saveActiveAs() }
                     .keyboardShortcut("s", modifiers: [.command, .shift])

@@ -398,13 +398,27 @@ enum DiagramGeometry {
         return result
     }
 
-    static func boundingBox(of nodes: [FlowNode], padding: CGFloat = 40) -> CGRect {
+    static func boundingBox(of nodes: [FlowNode], edges: [FlowEdge] = [], padding: CGFloat = 40) -> CGRect {
         guard let first = nodes.first else { return CGRect(x: 0, y: 0, width: 640, height: 420) }
         var minX = CGFloat(first.x), minY = CGFloat(first.y)
         var maxX = CGFloat(first.x + first.w), maxY = CGFloat(first.y + first.h)
         for n in nodes.dropFirst() {
             minX = min(minX, CGFloat(n.x)); minY = min(minY, CGFloat(n.y))
             maxX = max(maxX, CGFloat(n.x + n.w)); maxY = max(maxY, CGFloat(n.y + n.h))
+        }
+        if !edges.isEmpty {
+            let map = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0) })
+            for e in edges {
+                guard let fn = map[e.from], let tn = map[e.to] else { continue }
+                let obstacles = nodes.filter { $0.id != e.from && $0.id != e.to }.map(\.rect)
+                let geom = computeEdgeGeometry(fromRect: fn.rect, fromPort: e.fromPort,
+                                               toRect: tn.rect, toPort: e.toPort,
+                                               routing: e.routing, obstacles: obstacles)
+                for pt in geom.points {
+                    minX = min(minX, pt.x); minY = min(minY, pt.y)
+                    maxX = max(maxX, pt.x); maxY = max(maxY, pt.y)
+                }
+            }
         }
         return CGRect(x: minX - padding, y: minY - padding,
                       width: max(120, (maxX - minX) + padding * 2),

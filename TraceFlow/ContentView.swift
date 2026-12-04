@@ -52,9 +52,12 @@ struct ContentView: View {
                                              activePath: tabs.active?.file.url.path,
                                              tabs: tabs,
                                              onOpenFile: { tabs.open(url: $0) },
-                                             onOpenFolder: openWorkspaceFolder)
+                                             onOpenFolder: openWorkspaceFolder,
+                                             onCloseWorkspace: closeWorkspaceFolder,
+                                             onRemoveWorkspace: removeWorkspaceFolder)
                             ),
                             onOpenFolder: openWorkspaceFolder,
+                            onCloseWorkspace: closeWorkspaceFolder,
                             onTogglePanel: { FloatingPanelController.shared.toggle() },
                             // 应用内按钮与 macOS 顶栏「设置…」共用同一个窗口
                             onShowSettings: { SettingsWindowManager.shared.show() },
@@ -108,10 +111,21 @@ struct ContentView: View {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        fileTree.load(url: url)
-        tabs.workspaceURL = url
+        panel.allowsMultipleSelection = true
+        panel.prompt = "添加工作文件夹"
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        fileTree.addWorkspaces(panel.urls)
+        tabs.workspaceURL = fileTree.workspaceURL
+    }
+
+    private func removeWorkspaceFolder(_ url: URL) {
+        fileTree.removeWorkspace(url: url)
+        tabs.workspaceURL = fileTree.workspaceURL
+    }
+
+    private func closeWorkspaceFolder() {
+        fileTree.closeWorkspace()
+        tabs.workspaceURL = nil
     }
 }
 

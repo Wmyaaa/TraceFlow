@@ -103,9 +103,26 @@ private enum PanelAppearanceMode: String, CaseIterable {
 /// 亮/暗自适应语义色板
 private struct AdaptivePanelPalette {
     let isDark: Bool
+    var backgroundOpacity: Double = 0.75
 
+    /// 0% = 纯透毛玻璃；75%（默认）= 清晰通透的毛玻璃轻染色；100% = 完全实心不透明
     var drawerTint: Color {
-        isDark ? Color(hex: 0x16171A).opacity(0.62) : Color(hex: 0xF5F6F8).opacity(0.76)
+        let clamped = min(max(backgroundOpacity, 0), 1)
+        if clamped <= 0.01 { return .clear }
+        if clamped >= 0.99 {
+            return isDark ? Color(hex: 0x16171A) : Color(hex: 0xF5F6F8)
+        }
+        // 非线性柔和曲线：前 80% 保持通透毛玻璃质感（暗色 0.04~0.28、亮色 0.06~0.38），80%->100% 平滑过渡到实心
+        let tintAlpha: Double
+        if clamped <= 0.80 {
+            let t = clamped / 0.80
+            tintAlpha = isDark ? (0.04 + t * 0.24) : (0.06 + t * 0.32)
+        } else {
+            let t = (clamped - 0.80) / 0.20
+            let base = isDark ? 0.28 : 0.38
+            tintAlpha = base + t * (1.0 - base)
+        }
+        return isDark ? Color(hex: 0x16171A).opacity(tintAlpha) : Color(hex: 0xF5F6F8).opacity(tintAlpha)
     }
     var drawerTopBorder: Color {
         isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)
@@ -265,6 +282,9 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
     var store: Store?
 
     private var panel: NSPanel?
+    private weak var panelSlideContainer: NSView?
+    private weak var panelEffectView: NSVisualEffectView?
+    private weak var panelHostingView: NSView?
     private var quickLookPanel: NSPanel?
     private var previousApp: NSRunningApplication?
     private weak var previousLocalWindow: NSWindow?
@@ -342,6 +362,7 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
             previousLocalWindow = nil
         }
         ensurePanel()
+        syncBackgroundOpacityFromDefaults()
         visibilityToken += 1
         let token = visibilityToken
         suppressResignKeyUntil = Date().addingTimeInterval(fromMenuBar ? 0.45 : 0.22)
@@ -350,20 +371,47 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
         panel?.ignoresMouseEvents = false
         startMonitors()
 
-        // 底部全宽贴边抽屉：自动占满当前屏幕 100% 宽度（适配 1080×1920 与 1920×1080）
+        // 纯 GPU 合成原地展开：窗口尺寸全程固定为完整高度，避免 WindowServer 重分配 Backing Store 造成 1~2 帧停顿；
+        // 外层 clipContainer 固定在当前屏幕底边（masksToBounds = true），仅对内部图层做 translateY + opacity GPU 动画，
+        // 上下双屏模式下 100% 不越界到下方屏幕且 60/120Hz 零卡顿。
         let screen = currentScreenFrame()
-        let initialH = panelHeight
-        let target = NSRect(x: screen.minX, y: screen.minY, width: screen.width, height: initialH)
-        panel?.setFrame(NSRect(x: screen.minX, y: screen.minY - initialH, width: screen.width, height: initialH),
-                        display: false)
-        // 不激活整个 app：只让面板前置并成为 key window，主窗口保持原位不被带到前台
+        let targetH = panelHeight
+        let targetFrame = NSRect(x: screen.minX, y: screen.minY, width: screen.width, height: targetH)
+        if let p = panel, p.frame != targetFrame {
+            p.setFrame(targetFrame, display: false)
+        }
         panel?.alphaValue = 1
+        if let slideLayer = panelSlideContainer?.layer {
+            slideLayer.removeAllAnimations()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            slideLayer.transform = CATransform3DMakeTranslation(0, -targetH, 0)
+            slideLayer.opacity = 0
+            CATransaction.commit()
+        }
+        // 不激活整个 app：只让面板前置并成为 key window，主窗口保持原位不被带到前台
         panel?.orderFrontRegardless()
         panel?.makeKeyAndOrderFront(nil)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.24
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel?.animator().setFrame(target, display: true)
+        if let slideLayer = panelSlideContainer?.layer {
+            let posAnim = CABasicAnimation(keyPath: "transform.translation.y")
+            posAnim.fromValue = -targetH
+            posAnim.toValue = 0
+            posAnim.duration = 0.20
+            posAnim.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+
+            let opAnim = CABasicAnimation(keyPath: "opacity")
+            opAnim.fromValue = 0.0
+            opAnim.toValue = 1.0
+            opAnim.duration = 0.16
+            opAnim.timingFunction = CAMediaTimingFunction(name: .easeOut)
+
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            slideLayer.transform = CATransform3DIdentity
+            slideLayer.opacity = 1
+            CATransaction.commit()
+            slideLayer.add(posAnim, forKey: "tfShowSlide")
+            slideLayer.add(opAnim, forKey: "tfShowOpacity")
         }
         if fromMenuBar {
             // 顶栏菜单收起后补一次焦点聚焦，确保方向键 / Space / ⌘F / Esc 立即可用
@@ -389,18 +437,43 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
             panel.orderOut(nil)
             panel.alphaValue = 1
         } else {
-            NSAnimationContext.runAnimationGroup({ context in
-                context.duration = 0.14
-                panel.animator().alphaValue = 0
-            }) { [weak self] in
-                guard let self, self.visibilityToken == token, !self.isVisible else { return }
+            let targetH = panelHeight
+            if let slideLayer = panelSlideContainer?.layer {
+                slideLayer.removeAllAnimations()
+                CATransaction.begin()
+                CATransaction.setCompletionBlock { [weak self] in
+                    guard let self, self.visibilityToken == token, !self.isVisible else { return }
+                    panel.orderOut(nil)
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    slideLayer.transform = CATransform3DIdentity
+                    slideLayer.opacity = 1
+                    CATransaction.commit()
+                }
+                let posAnim = CABasicAnimation(keyPath: "transform.translation.y")
+                posAnim.fromValue = 0
+                posAnim.toValue = -targetH
+                posAnim.duration = 0.14
+                posAnim.timingFunction = CAMediaTimingFunction(name: .easeIn)
+
+                let opAnim = CABasicAnimation(keyPath: "opacity")
+                opAnim.fromValue = 1.0
+                opAnim.toValue = 0.0
+                opAnim.duration = 0.13
+                opAnim.timingFunction = CAMediaTimingFunction(name: .easeIn)
+
+                CATransaction.setDisableActions(true)
+                slideLayer.transform = CATransform3DMakeTranslation(0, -targetH, 0)
+                slideLayer.opacity = 0
+                slideLayer.add(posAnim, forKey: "tfHideSlide")
+                slideLayer.add(opAnim, forKey: "tfHideOpacity")
+                CATransaction.commit()
+            } else {
                 panel.orderOut(nil)
-                panel.alphaValue = 1
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
                 guard let self, self.visibilityToken == token, !self.isVisible else { return }
                 panel.orderOut(nil)
-                panel.alphaValue = 1
             }
         }
         if restoreFocus, !isPasting { restorePreviousApp() }
@@ -442,9 +515,27 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
         panel?.makeKeyAndOrderFront(nil)
     }
 
+    /// 打开卡片标签管理气泡等含 TextField 的 Popover 时，激活应用输入上下文，
+    /// 确保在 .nonactivatingPanel 模式下输入框可正常聚焦、打字及使用中文输入法（不抢走 Popover 自身焦点）
+    func activateForPopoverInput() {
+        guard isVisible else { return }
+        suppressResignKeyUntil = Date().addingTimeInterval(0.35)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     private func isPointInsidePanelOrQuickLook(_ screenPoint: NSPoint) -> Bool {
-        if let p = panel, p.isVisible, p.frame.contains(screenPoint) { return true }
-        if let q = quickLookPanel, q.isVisible, q.frame.contains(screenPoint) { return true }
+        if let p = panel, p.isVisible {
+            if p.frame.contains(screenPoint) { return true }
+            if let children = p.childWindows, children.contains(where: { $0.isVisible && $0.frame.contains(screenPoint) }) {
+                return true
+            }
+        }
+        if let q = quickLookPanel, q.isVisible {
+            if q.frame.contains(screenPoint) { return true }
+            if let children = q.childWindows, children.contains(where: { $0.isVisible && $0.frame.contains(screenPoint) }) {
+                return true
+            }
+        }
         return false
     }
 
@@ -777,25 +868,68 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
         window.delegate = self
         window.title = "TraceFlow 剪贴板"
 
-        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        // .popover 材质在 macOS 亮色与暗色模式下均能呈现原生 Sonoma 毛玻璃质感
-        effect.material = .popover
+        // 外层裁剪容器：固定贴合当前屏幕底边，masksToBounds = true 保证内部滑入图层绝不越界到下方屏幕
+        let clipContainer = NSView(frame: NSRect(origin: .zero, size: size))
+        clipContainer.wantsLayer = true
+        clipContainer.layer?.backgroundColor = .clear
+        clipContainer.layer?.masksToBounds = true
+
+        // 内部滑动容器：承载圆角、原生毛玻璃与 SwiftUI 内容，仅对该图层做 GPU 位移与淡入动画
+        let slideContainer = NSView(frame: clipContainer.bounds)
+        slideContainer.autoresizingMask = [.width, .height]
+        slideContainer.wantsLayer = true
+        slideContainer.layer?.backgroundColor = .clear
+        slideContainer.layer?.cornerRadius = 16
+        slideContainer.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        slideContainer.layer?.masksToBounds = true
+
+        let effect = NSVisualEffectView(frame: slideContainer.bounds)
+        effect.autoresizingMask = [.width, .height]
+        // .hudWindow 材质在 macOS 亮色与暗色模式下均呈现通透且层次分明的原生毛玻璃质感
+        effect.material = .hudWindow
         effect.blendingMode = .behindWindow
         effect.state = .active
         effect.wantsLayer = true
-        effect.layer?.cornerRadius = 16
-        effect.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        effect.layer?.masksToBounds = true
+        slideContainer.addSubview(effect)
+        panelEffectView = effect
 
         let root = FloatingPanelView(controller: self, store: store ?? Store())
         let hosting = NSHostingController(rootView: root)
-        hosting.view.frame = effect.bounds
+        hosting.view.frame = slideContainer.bounds
         hosting.view.autoresizingMask = [.width, .height]
         hosting.view.wantsLayer = true
         hosting.view.layer?.backgroundColor = .clear
-        effect.addSubview(hosting.view)
-        window.contentView = effect
+        slideContainer.addSubview(hosting.view)
+        panelHostingView = hosting.view
+
+        clipContainer.addSubview(slideContainer)
+        panelSlideContainer = slideContainer
+        window.contentView = clipContainer
         panel = window
+        syncBackgroundOpacityFromDefaults()
+    }
+
+    func syncBackgroundOpacityFromDefaults() {
+        let defaults = UserDefaults.standard
+        let percent: Int = defaults.object(forKey: SettingsKey.panelBackgroundOpacity) == nil
+            ? 75
+            : defaults.integer(forKey: SettingsKey.panelBackgroundOpacity)
+        updateBackgroundOpacity(percent)
+    }
+
+    /// 根据设置中的背景不透明度（0% 透明 ~ 100% 不透明）同步底层毛玻璃可见度，确保文字与卡片始终清晰
+    func updateBackgroundOpacity(_ percent: Int) {
+        let clamped = min(max(percent, 0), 100)
+        guard let effect = panelEffectView else { return }
+        if clamped >= 100 {
+            // 100% 完全不透明时关闭毛玻璃合成
+            effect.alphaValue = 0
+            effect.isHidden = true
+        } else {
+            // 0%~99% 全程启用原生毛玻璃，通过上层轻染色透明度平滑控制通透程度
+            effect.isHidden = false
+            effect.alphaValue = 1.0
+        }
     }
 
     // MARK: 独立悬浮 Quick Look 预览窗（不以 .sheet 挂载，绝不抬高底部剪贴板抽屉）
@@ -861,8 +995,7 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
 
     func attach(store: Store) {
         self.store = store
-        guard let panel, let effect = panel.contentView as? NSVisualEffectView else { return }
-        if let host = effect.subviews.first as? NSHostingView<FloatingPanelView> {
+        if let host = panelHostingView as? NSHostingView<FloatingPanelView> {
             host.rootView = FloatingPanelView(controller: self, store: store)
         }
     }
@@ -1023,14 +1156,17 @@ struct FloatingPanelView: View {
     @AppStorage("tf.panel.isHorizontal") private var isHorizontal = true
     @AppStorage(SettingsKey.panelAppearance) private var appearanceRaw = PanelAppearanceMode.auto.rawValue
     @AppStorage(SettingsKey.panelFollowGlobalTheme) private var followGlobalTheme = true
+    @AppStorage(SettingsKey.panelBackgroundOpacity) private var backgroundOpacityPercent = 75
 
     @State private var query = ""
+    @State private var selectedFilterTags: Set<String> = []
+    @State private var selectedFilterApps: Set<String> = []
+    @State private var showTagFilterPopover = false
     @State private var dbSearchResults: [ClipItem] = []
     @State private var searchWorkItem: DispatchWorkItem?
     @State private var selectedID: String?
     @State private var keyboardScrollToken: Int = 0
     @State private var quickLookItem: ClipItem?
-    @State private var showWidthPopover = false
     @FocusState private var searchFocused: Bool
 
     private var currentCardWidth: CGFloat {
@@ -1080,15 +1216,24 @@ struct FloatingPanelView: View {
     }
 
     private var palette: AdaptivePanelPalette {
-        AdaptivePanelPalette(isDark: effectiveDark)
+        AdaptivePanelPalette(isDark: effectiveDark,
+                             backgroundOpacity: Double(min(max(backgroundOpacityPercent, 0), 100)) / 100.0)
     }
 
     private var trimmedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var activeFilterCount: Int {
+        selectedFilterTags.count + selectedFilterApps.count
+    }
+
+    private var hasActiveFilter: Bool {
+        !trimmedQuery.isEmpty || activeFilterCount > 0
+    }
+
     private var items: [ClipItem] {
-        if trimmedQuery.isEmpty {
+        if !hasActiveFilter {
             return store.clips
         }
         return dbSearchResults
@@ -1096,7 +1241,7 @@ struct FloatingPanelView: View {
 
     private var headerCountText: String {
         let total = max(store.totalClipCount, items.count)
-        if trimmedQuery.isEmpty {
+        if !hasActiveFilter {
             if items.count < total {
                 return "已加载 \(items.count) / \(total) 条"
             }
@@ -1105,17 +1250,24 @@ struct FloatingPanelView: View {
         return "匹配 \(items.count) / \(total) 条"
     }
 
-    private func runDatabaseSearch(for rawQuery: String) {
+    private func runDatabaseSearch() {
         searchWorkItem?.cancel()
-        let keyword = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !keyword.isEmpty else {
+        let keyword = trimmedQuery
+        let tags = selectedFilterTags
+        let apps = selectedFilterApps
+        guard !keyword.isEmpty || !tags.isEmpty || !apps.isEmpty else {
             dbSearchResults = []
+            if let sel = selectedID, !store.clips.contains(where: { $0.id == sel }) {
+                selectedID = store.clips.first?.id
+            } else if selectedID == nil {
+                selectedID = store.clips.first?.id
+            }
             return
         }
         let work = DispatchWorkItem {
-            let results = store.db.searchClips(query: keyword, limit: 200)
+            let results = store.db.searchClips(query: keyword, tags: tags, sourceApps: apps, limit: 200)
             DispatchQueue.main.async {
-                guard query.trimmingCharacters(in: .whitespacesAndNewlines) == keyword else { return }
+                guard trimmedQuery == keyword && selectedFilterTags == tags && selectedFilterApps == apps else { return }
                 dbSearchResults = results
                 if let sel = selectedID, !results.contains(where: { $0.id == sel }) {
                     selectedID = results.first?.id
@@ -1125,7 +1277,7 @@ struct FloatingPanelView: View {
             }
         }
         searchWorkItem = work
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.06, execute: work)
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.05, execute: work)
     }
 
     var body: some View {
@@ -1151,19 +1303,19 @@ struct FloatingPanelView: View {
 
     private func horizontalScroller(_ p: AdaptivePanelPalette) -> some View {
         ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: true) {
+            ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: horizontalCardSpacing) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         cardView(item, index: index, palette: p)
                             .frame(width: currentCardWidth)
                             .id(item.id)
                             .onAppear {
-                                if trimmedQuery.isEmpty && index >= items.count - 15 {
+                                if !hasActiveFilter && index >= items.count - 15 {
                                     store.loadMoreClips()
                                 }
                             }
                     }
-                    if trimmedQuery.isEmpty && store.clips.count < store.totalClipCount {
+                    if !hasActiveFilter && store.clips.count < store.totalClipCount {
                         loadMoreCard(p)
                             .onAppear { store.loadMoreClips() }
                     }
@@ -1186,12 +1338,12 @@ struct FloatingPanelView: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     cardView(item, index: index, palette: p)
                         .onAppear {
-                            if trimmedQuery.isEmpty && index >= items.count - 15 {
+                            if !hasActiveFilter && index >= items.count - 15 {
                                 store.loadMoreClips()
                             }
                         }
                 }
-                if trimmedQuery.isEmpty && store.clips.count < store.totalClipCount {
+                if !hasActiveFilter && store.clips.count < store.totalClipCount {
                     loadMoreCard(p)
                         .onAppear { store.loadMoreClips() }
                 }
@@ -1238,6 +1390,7 @@ struct FloatingPanelView: View {
             .onAppear {
                 if selectedID == nil { selectedID = items.first?.id }
                 controller.setHorizontalScroll(isHorizontal)
+                controller.updateBackgroundOpacity(backgroundOpacityPercent)
                 controller.onQuickLookDismissed = {
                     if quickLookItem != nil {
                         quickLookItem = nil
@@ -1248,21 +1401,25 @@ struct FloatingPanelView: View {
             .onChange(of: isHorizontal) { flag in
                 controller.setHorizontalScroll(flag)
             }
+            .onChange(of: backgroundOpacityPercent) { percent in
+                controller.updateBackgroundOpacity(percent)
+            }
             .onChange(of: searchFocused) { focused in
                 if focused {
                     controller.activateForSearchInput()
                 }
             }
-            .onChange(of: query) { newQuery in
+            .onChange(of: query) { _ in
                 controller.allowIntentionalScrollReset(duration: 0.4)
-                runDatabaseSearch(for: newQuery)
-                if newQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    if let sel = selectedID, !store.clips.contains(where: { $0.id == sel }) {
-                        selectedID = store.clips.first?.id
-                    } else if selectedID == nil {
-                        selectedID = store.clips.first?.id
-                    }
-                }
+                runDatabaseSearch()
+            }
+            .onChange(of: selectedFilterTags) { _ in
+                controller.allowIntentionalScrollReset(duration: 0.4)
+                runDatabaseSearch()
+            }
+            .onChange(of: selectedFilterApps) { _ in
+                controller.allowIntentionalScrollReset(duration: 0.4)
+                runDatabaseSearch()
             }
     }
 
@@ -1295,7 +1452,7 @@ struct FloatingPanelView: View {
                     .foregroundColor(p.primaryText)
             }
 
-            // 搜索框（支持按内容、应用名、标签检索）
+            // 搜索框（支持关键词 + 多标签 + 来源应用图标多选筛选）
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11.5))
@@ -1313,6 +1470,47 @@ struct FloatingPanelView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                // 标签 / 来源应用多选筛选按钮
+                Button {
+                    showTagFilterPopover.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: activeFilterCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "tag")
+                            .font(.system(size: 11))
+                        Text(activeFilterCount > 0 ? "标签(\(activeFilterCount))" : "标签")
+                            .font(.system(size: 11, weight: activeFilterCount > 0 ? .semibold : .regular))
+                    }
+                    .foregroundColor(activeFilterCount > 0 ? p.accent : p.secondaryText)
+                    .padding(.horizontal, 7)
+                    .frame(height: 22)
+                    .background(activeFilterCount > 0 ? p.accentSoftBg : p.pillBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help("按自定义标签与来源应用多选筛选")
+                .popover(isPresented: $showTagFilterPopover, arrowEdge: .bottom) {
+                    ClipTagFilterPopover(
+                        tags: store.tags,
+                        sourceApps: store.sourceApps,
+                        selectedTags: $selectedFilterTags,
+                        selectedApps: $selectedFilterApps
+                    )
+                }
+
+                if activeFilterCount > 0 {
+                    Button {
+                        selectedFilterTags.removeAll()
+                        selectedFilterApps.removeAll()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(p.mutedText)
+                    }
+                    .buttonStyle(.plain)
+                    .help("清空已选标签筛选")
+                }
+
                 KeyCapBadge(text: "⌘F", palette: p)
             }
             .padding(.horizontal, 10)
@@ -1340,70 +1538,7 @@ struct FloatingPanelView: View {
             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(p.controlBorder, lineWidth: 0.75))
 
-            // 数据块宽度实时调节气泡（所见即所得）
-            Button {
-                showWidthPopover.toggle()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.left.and.right").font(.system(size: 10.5))
-                    Text("\(store.cardWidth)pt")
-                        .font(.system(size: 11, design: .monospaced))
-                }
-                .foregroundColor(showWidthPopover ? p.accent : p.secondaryText)
-                .padding(.horizontal, 8)
-                .frame(height: 26)
-                .background(showWidthPopover ? p.accentSoftBg : p.controlBg)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(showWidthPopover ? p.accent.opacity(0.45) : p.controlBorder, lineWidth: 0.75)
-                )
-            }
-            .buttonStyle(.plain)
-            .help("自定义数据块宽度（实时预览）")
-            .popover(isPresented: $showWidthPopover, arrowEdge: .bottom) {
-                CardWidthAdjusterPopover(cardWidth: $store.cardWidth)
-            }
 
-            // 剪贴板独立外观菜单（支持「跟随全局设置」或用户独立覆盖亮色/暗色/跟随系统）
-            Menu {
-                Button {
-                    followGlobalTheme.toggle()
-                    if followGlobalTheme {
-                        appearanceRaw = store.appThemeMode.panelAppearanceRaw
-                    }
-                } label: {
-                    Label("跟随全局设置（\(store.appThemeMode.label)）",
-                          systemImage: followGlobalTheme ? "checkmark" : "link")
-                }
-
-                Divider()
-
-                ForEach(PanelAppearanceMode.allCases, id: \.rawValue) { mode in
-                    Button {
-                        followGlobalTheme = false
-                        appearanceRaw = mode.rawValue
-                    } label: {
-                        let isPicked = !followGlobalTheme && appearanceMode == mode
-                        Label(mode == .auto ? "独立：跟随系统" : "独立：\(mode.label)",
-                              systemImage: isPicked ? "checkmark" : mode.symbol)
-                    }
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: appearanceButtonSymbol).font(.system(size: 11))
-                    Text(appearanceButtonLabel).font(.system(size: 11))
-                }
-                .foregroundColor(p.secondaryText)
-                .padding(.horizontal, 8)
-                .frame(height: 26)
-                .background(p.controlBg)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(p.controlBorder, lineWidth: 0.75))
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("剪贴板配色：可跟随全局设置，或单独指定亮色 / 暗色 / 跟随系统")
 
             // 设置入口（关闭抽屉并打开设置窗口）
             Button {
@@ -1530,9 +1665,18 @@ struct FloatingPanelView: View {
                 quickLookItem = item
             },
             onToggleFavorite: { store.toggleFavorite(item.id) },
-            onToggleTag: { tag in toggleTag(tag, for: item) },
-            onRemoveTag: { tag in store.removeTag(tag, from: item.id) },
-            onCreateTag: { name, color in store.addTag(name, to: item.id, color: color) }
+            onToggleTag: { tag in
+                toggleTag(tag, for: item)
+                if hasActiveFilter { runDatabaseSearch() }
+            },
+            onRemoveTag: { tag in
+                store.removeTag(tag, from: item.id)
+                if hasActiveFilter { runDatabaseSearch() }
+            },
+            onCreateTag: { name, color in
+                store.addTag(name, to: item.id, color: color)
+                if hasActiveFilter { runDatabaseSearch() }
+            }
         )
     }
 
@@ -1569,7 +1713,7 @@ struct FloatingPanelView: View {
     }
 
     private func openSettings() {
-        showWidthPopover = false
+        showTagFilterPopover = false
         quickLookItem = nil
         controller.hide(restoreFocus: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
@@ -1589,6 +1733,13 @@ struct FloatingPanelView: View {
 
     private func installKeyHandler() {
         controller.onPanelKeyEvent = { event in
+            // 输入法候选框激活（存在未上屏组合词）时，直接放行 Enter / Esc / 方向键 / 数字键给系统输入法，
+            // 确保输入英文单词后按 Enter 直接上屏原英文内容，而不误触发粘贴或关闭面板
+            if let textView = (event.window?.firstResponder ?? NSApp.keyWindow?.firstResponder) as? NSTextView,
+               textView.hasMarkedText() {
+                return false
+            }
+
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
                 .intersection([.command, .option, .control, .shift])
 
@@ -1807,13 +1958,27 @@ private struct HUDCard: View {
             Button("快速预览 (Space)") { onPreview() }
             Button(item.isFavorite ? "取消收藏" : "设为收藏") { onToggleFavorite() }
             Divider()
-            ForEach(allTags) { tag in
-                Button {
-                    onToggleTag(tag.name)
-                } label: {
-                    HStack(spacing: 6) {
-                        TagColorDot(color: tag.color, checked: item.userTags.contains(tag.name))
-                        Text(tag.name)
+            // 使用原生 Label + SF Symbol，避免 macOS NSMenu 丢弃自定义 TagColorDot 视图导致无法区分已添加/已移除状态
+            if !item.userTags.isEmpty {
+                Menu("移除当前标签（\(item.userTags.count)）") {
+                    ForEach(item.userTags, id: \.self) { tag in
+                        Button {
+                            onRemoveTag(tag)
+                        } label: {
+                            Label(tag, systemImage: "minus.circle")
+                        }
+                    }
+                }
+            }
+            if !allTags.isEmpty {
+                Menu("添加 / 切换标签") {
+                    ForEach(allTags) { tag in
+                        let applied = item.userTags.contains(tag.name)
+                        Button {
+                            onToggleTag(tag.name)
+                        } label: {
+                            Label(tag.name, systemImage: applied ? "checkmark" : "tag")
+                        }
                     }
                 }
             }
@@ -2313,9 +2478,16 @@ private struct CardTagManagerPopover: View {
         }
         .padding(14)
         .frame(width: 268)
+        .onAppear {
+            FloatingPanelController.shared.activateForPopoverInput()
+        }
     }
 
     private func commitNewTag() {
+        // 输入法候选框激活时，回车用于将原英文内容上屏，不直接提交新建标签
+        if let textView = NSApp.keyWindow?.firstResponder as? NSTextView, textView.hasMarkedText() {
+            return
+        }
         let trimmed = newTagName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         onCreateTag(trimmed, newTagColor)
@@ -2852,5 +3024,195 @@ private struct TransparencyCheckerboardView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - 搜索栏多标签（流式自动拼接）+ 来源应用（大图标矩阵）筛选气泡
+
+private struct ClipTagFilterPopover: View {
+    let tags: [TagInfo]
+    let sourceApps: [SourceAppInfo]
+    @Binding var selectedTags: Set<String>
+    @Binding var selectedApps: Set<String>
+    @AppStorage(SettingsKey.panelFilterShowAppNames) private var showAppNames = false
+
+    private let popoverWidth: CGFloat = 360
+    private let horizontalPadding: CGFloat = 14
+    private let chipSpacing: CGFloat = 6
+
+    private var totalSelected: Int { selectedTags.count + selectedApps.count }
+
+    /// 按弹框可用宽度精确测量每个标签宽度并自动拼接分行（兼容 macOS 12+，无布局抖动）
+    private var tagRows: [[TagInfo]] {
+        let maxRowWidth = popoverWidth - horizontalPadding * 2 - 10
+        let nameFont = NSFont.systemFont(ofSize: 11.5)
+        let countFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        let nameAttrs: [NSAttributedString.Key: Any] = [.font: nameFont]
+        let countAttrs: [NSAttributedString.Key: Any] = [.font: countFont]
+
+        var rows: [[TagInfo]] = []
+        var currentRow: [TagInfo] = []
+        var currentWidth: CGFloat = 0
+
+        for tag in tags {
+            let nameW = ceil((tag.name as NSString).size(withAttributes: nameAttrs).width)
+            let countW = ceil(("\(tag.count)" as NSString).size(withAttributes: countAttrs).width)
+            // 色点(10) + 间距(5) + 文本 + 间距(5) + 计数 + 左右内边距(16) + 冗余(4)
+            let chipW = min(maxRowWidth, 10 + 5 + nameW + 5 + countW + 16 + 4)
+            let needed = currentRow.isEmpty ? chipW : (currentWidth + chipSpacing + chipW)
+
+            if !currentRow.isEmpty && needed > maxRowWidth {
+                rows.append(currentRow)
+                currentRow = [tag]
+                currentWidth = chipW
+            } else {
+                currentRow.append(tag)
+                currentWidth = needed
+            }
+        }
+        if !currentRow.isEmpty {
+            rows.append(currentRow)
+        }
+        return rows
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("筛选标签与来源应用")
+                    .font(.system(size: 12.5, weight: .semibold))
+                Spacer()
+                if totalSelected > 0 {
+                    Button("清空(\(totalSelected))") {
+                        selectedTags.removeAll()
+                        selectedApps.removeAll()
+                    }
+                    .font(.system(size: 11))
+                    .buttonStyle(.link)
+                }
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !tags.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("自定义标签")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(.secondary)
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(Array(tagRows.enumerated()), id: \.offset) { _, row in
+                                    HStack(spacing: chipSpacing) {
+                                        ForEach(row) { tag in
+                                            let active = selectedTags.contains(tag.name)
+                                            Button {
+                                                if active { selectedTags.remove(tag.name) } else { selectedTags.insert(tag.name) }
+                                            } label: {
+                                                HStack(spacing: 5) {
+                                                    TagColorDot(color: tag.color, checked: active)
+                                                    Text(tag.name)
+                                                        .font(.system(size: 11.5))
+                                                        .lineLimit(1)
+                                                        .truncationMode(.tail)
+                                                    Text("\(tag.count)")
+                                                        .font(.system(size: 10, design: .monospaced))
+                                                        .foregroundColor(.secondary)
+                                                }
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 5)
+                                                .background(active ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.10))
+                                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                        .stroke(active ? Color.accentColor : Color.clear, lineWidth: 1)
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                            .help("\(tag.name) · \(tag.count) 条")
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if !sourceApps.isEmpty {
+                        if !tags.isEmpty { Divider() }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("来源应用（支持多选）")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(.secondary)
+
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
+                                ForEach(sourceApps) { app in
+                                    let active = selectedApps.contains(app.key)
+                                    let identity = AppIconCache.shared.identity(bundleID: app.bundleID, appName: app.name)
+                                    Button {
+                                        if active { selectedApps.remove(app.key) } else { selectedApps.insert(app.key) }
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            ZStack(alignment: .topTrailing) {
+                                                Group {
+                                                    if let icon = identity.icon {
+                                                        Image(nsImage: icon)
+                                                            .resizable()
+                                                            .interpolation(.high)
+                                                            .frame(width: 34, height: 34)
+                                                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                                    } else {
+                                                        Image(systemName: "app.fill")
+                                                            .font(.system(size: 24))
+                                                            .foregroundColor(identity.edgeColor)
+                                                            .frame(width: 34, height: 34)
+                                                    }
+                                                }
+                                                .padding(4)
+                                                .background(active ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08))
+                                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .stroke(active ? Color.accentColor : Color.clear, lineWidth: 1.5)
+                                                )
+
+                                                if active {
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .font(.system(size: 12, weight: .bold))
+                                                        .foregroundColor(.accentColor)
+                                                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(1))
+                                                        .offset(x: 3, y: -3)
+                                                }
+                                            }
+
+                                            if showAppNames {
+                                                Text(app.name)
+                                                    .font(.system(size: 10))
+                                                    .foregroundColor(active ? .primary : .secondary)
+                                                    .lineLimit(1)
+                                                    .truncationMode(.tail)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("\(app.name) · \(app.count) 条")
+                                }
+                            }
+                            .padding(.top, 2)
+                        }
+                    }
+
+                    if tags.isEmpty && sourceApps.isEmpty {
+                        Text("暂无可用标签或来源应用")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .padding(.vertical, 12)
+                    }
+                }
+            }
+            .frame(maxHeight: 320)
+        }
+        .padding(horizontalPadding)
+        .frame(width: popoverWidth)
     }
 }

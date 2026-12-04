@@ -30,11 +30,31 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>TraceFlow 流程图</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.traceflow.flowchart</string>
+			</array>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>tfflow</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Markdown 文档</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>net.daringfireball.markdown</string>
+			</array>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>md</string>
@@ -43,17 +63,100 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>文本文档</string>
+			<string>文本与日志文件</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.plain-text</string>
+				<string>public.text</string>
+				<string>public.log</string>
+				<string>public.comma-separated-values-text</string>
+			</array>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>txt</string>
-				<string>json</string>
-				<string>html</string>
+				<string>log</string>
+				<string>csv</string>
 			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>结构化配置文件</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.json</string>
+				<string>public.yaml</string>
+				<string>public.xml</string>
+			</array>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>json</string>
+				<string>yml</string>
+				<string>yaml</string>
+				<string>xml</string>
+				<string>toml</string>
+				<string>ini</string>
+				<string>conf</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>源代码与网页脚本</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.source-code</string>
+				<string>public.html</string>
+				<string>public.css</string>
+				<string>public.shell-script</string>
+			</array>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>swift</string>
+				<string>java</string>
+				<string>py</string>
+				<string>js</string>
+				<string>ts</string>
+				<string>jsx</string>
+				<string>tsx</string>
+				<string>vue</string>
+				<string>sql</string>
+				<string>html</string>
+				<string>css</string>
+				<string>sh</string>
+				<string>zsh</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.json</string>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>TraceFlow 流程图</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.traceflow.flowchart</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tfflow</string>
+				</array>
+			</dict>
 		</dict>
 	</array>
 </dict>

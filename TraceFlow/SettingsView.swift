@@ -443,6 +443,10 @@ struct ClipboardSettingsView: View {
     @State private var importPinboardsAsTags = true
     @State private var markPinboardsAsFavorite = true
     @State private var skipExistingOnImport = true
+    @AppStorage(SettingsKey.panelFollowGlobalTheme) private var panelFollowGlobal = true
+    @AppStorage(SettingsKey.panelAppearance) private var panelAppearanceRaw = "auto"
+    @AppStorage(SettingsKey.panelBackgroundOpacity) private var panelBackgroundOpacity: Int = 75
+    @AppStorage(SettingsKey.panelFilterShowAppNames) private var panelFilterShowAppNames: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -652,9 +656,83 @@ struct ClipboardSettingsView: View {
                 }
             }
 
-            TFSection(title: "数据块与滚动") {
+            TFSection(title: "外观、数据块与滚动") {
+                TFRow(label: "跟随全局主题配色",
+                      helper: "开启后剪贴板悬浮面板自动同步「设置 > 通用」中的主题色；关闭后可单独指定剪贴板配色。") {
+                    TFSwitch(isOn: $panelFollowGlobal)
+                }
+                if !panelFollowGlobal {
+                    TFRowDivider()
+                    TFRow(label: "剪贴板独立配色") {
+                        TFSegmentedControl(
+                            items: ["跟随系统", "亮色", "暗色"],
+                            selection: Binding(
+                                get: {
+                                    switch panelAppearanceRaw {
+                                    case "light": return 1
+                                    case "dark": return 2
+                                    default: return 0
+                                    }
+                                },
+                                set: { idx in
+                                    panelAppearanceRaw = (idx == 1 ? "light" : (idx == 2 ? "dark" : "auto"))
+                                }
+                            )
+                        )
+                    }
+                }
+                TFRowDivider()
+                TFRow(label: "背景透明度",
+                      helper: "拖动滑块调节剪贴板悬浮面板背景的不透明度：最左侧为完全透明，最右侧为完全不透明，调节后实时生效。") {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text("透明")
+                                .font(.system(size: 11))
+                                .foregroundColor(TFTheme.secondary)
+                            Slider(
+                                value: Binding(
+                                    get: { Double(min(max(panelBackgroundOpacity, 0), 100)) },
+                                    set: { newVal in
+                                        let clamped = min(max(Int(newVal.rounded()), 0), 100)
+                                        panelBackgroundOpacity = clamped
+                                        FloatingPanelController.shared.updateBackgroundOpacity(clamped)
+                                    }
+                                ),
+                                in: 0...100,
+                                step: 1
+                            )
+                            .frame(width: 150)
+                            Text("不透明")
+                                .font(.system(size: 11))
+                                .foregroundColor(TFTheme.secondary)
+                            Text("\(min(max(panelBackgroundOpacity, 0), 100))%")
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundColor(TFTheme.primary)
+                                .frame(width: 38, alignment: .trailing)
+                        }
+                        HStack(spacing: 6) {
+                            ForEach([("全透明", 0), ("轻透", 35), ("默认", 75), ("不透明", 100)], id: \.1) { label, pct in
+                                let active = panelBackgroundOpacity == pct
+                                Button {
+                                    panelBackgroundOpacity = pct
+                                    FloatingPanelController.shared.updateBackgroundOpacity(pct)
+                                } label: {
+                                    Text("\(label) \(pct)%")
+                                        .font(.system(size: 11, weight: active ? .semibold : .regular))
+                                        .foregroundColor(active ? .white : TFTheme.secondary)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(active ? TFTheme.accent : TFTheme.btnBG)
+                                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                TFRowDivider()
                 TFRow(label: "数据块宽度",
-                      helper: "自定义悬浮面板卡片宽度（220–480 pt），信息栏、正文/图片预览与单行标签槽会自动适配；也可在悬浮面板顶栏实时拖动调节。") {
+                      helper: "自定义悬浮面板卡片宽度（220–480 pt），信息栏、正文/图片预览与单行标签槽会自动适配。") {
                     VStack(alignment: .trailing, spacing: 8) {
                         TFSliderField(
                             value: $store.cardWidth,
@@ -684,6 +762,11 @@ struct ClipboardSettingsView: View {
                 TFRowDivider()
                 TFRow(label: "横向滚轮一次滑动") {
                     TFSliderField(value: $store.wheelStep, range: 1...50, unit: "个数据块")
+                }
+                TFRowDivider()
+                TFRow(label: "来源应用图标下方显示名称",
+                      helper: "在剪贴板搜索栏的标签筛选气泡中，是否在来源应用图标下方显示应用名；关闭时仅显示大图标，悬停仍可查看完整名称与条数。") {
+                    TFSwitch(isOn: $panelFilterShowAppNames)
                 }
             }
 

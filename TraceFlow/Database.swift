@@ -388,32 +388,94 @@ final class Database {
         return result
     }
 
-    /// 全库 SQLite 关键词检索（覆盖正文、来源应用、Bundle ID、URL 及标签，不受内存分页条数限制）
-    func searchClips(query: String, limit: Int = 200) -> [ClipItem] {
+    /// 全库 SQLite 关键词 + 多标签 + 多来源应用联合检索（不受内存分页条数限制）
+    func searchClips(query: String,
+                     tags: Set<String> = [],
+                     sourceApps: Set<String> = [],
+                     limit: Int = 200) -> [ClipItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return fetchClips(limit: limit, offset: 0) }
-        let pattern = "%\(trimmed)%"
+        if trimmed.isEmpty && tags.isEmpty && sourceApps.isEmpty {
+            return fetchClips(limit: limit, offset: 0)
+        }
         return queue.sync {
-            var items: [ClipItem] = []
-            rows("""
-                 SELECT \(clipColumns) FROM Clipboard_Items
-                 WHERE plain LIKE ? COLLATE NOCASE
-                    OR source_name LIKE ? COLLATE NOCASE
-                    OR source_bundle_id LIKE ? COLLATE NOCASE
-                    OR COALESCE(source_url, '') LIKE ? COLLATE NOCASE
-                    OR EXISTS (
+            var clauses: [String] = []
+            var values: [Any?] = []
+
+            if !trimmed.isEmpty {
+                let pattern = "%\(trimmed)%"
+                clauses.append("""
+                    (plain LIKE ? COLLATE NOCASE
+                     OR source_name LIKE ? COLLATE NOCASE
+                     OR source_bundle_id LIKE ? COLLATE NOCASE
+                     OR COALESCE(source_url, '') LIKE ? COLLATE NOCASE
+                     OR EXISTS (
+                         SELECT 1 FROM Item_Tags it
+                         WHERE it.item_id = Clipboard_Items.id
+                           AND it.tag_name LIKE ? COLLATE NOCASE
+                     ))
+                    """)
+                values.append(contentsOf: [pattern, pattern, pattern, pattern, pattern])
+            }
+
+            if !tags.isEmpty {
+                let sortedTags = tags.sorted()
+                let ph = sortedTags.map { _ in "?" }.joined(separator: ",")
+                clauses.append("""
+                    EXISTS (
                         SELECT 1 FROM Item_Tags it
                         WHERE it.item_id = Clipboard_Items.id
-                          AND it.tag_name LIKE ? COLLATE NOCASE
+                          AND it.tag_name IN (\(ph))
                     )
-                 ORDER BY created_at DESC
-                 LIMIT ?
-                 """, [pattern, pattern, pattern, pattern, pattern, limit]) { stmt in
+                    """)
+                values.append(contentsOf: sortedTags)
+            }
+
+            if !sourceApps.isEmpty {
+                let sortedApps = sourceApps.sorted()
+                let ph = sortedApps.map { _ in "?" }.joined(separator: ",")
+                clauses.append("(source_bundle_id IN (\(ph)) OR source_name IN (\(ph)))")
+                values.append(contentsOf: sortedApps)
+                values.append(contentsOf: sortedApps)
+            }
+
+            let whereSQL = clauses.joined(separator: " AND ")
+            values.append(limit)
+            var items: [ClipItem] = []
+            rows("SELECT \(clipColumns) FROM Clipboard_Items WHERE \(whereSQL) ORDER BY created_at DESC LIMIT ?", values) { stmt in
                 items.append(clip(from: stmt))
             }
             for i in items.indices { items[i].userTags = rawTags(for: items[i].id) }
-            tfLog("searchClips(len=\(trimmed.count), limit=\(limit)) -> \(items.count) rows", category: "DB")
+            tfLog("searchClips(len=\(trimmed.count), tags=\(tags.count), apps=\(sourceApps.count), limit=\(limit)) -> \(items.count) rows", category: "DB")
             return items
+        }
+    }
+
+    /// 统计剪贴板中出现过的来源应用（按条数倒序，供标签多选筛选使用）
+    func allSourceApps(limit: Int = 50) -> [SourceAppInfo] {
+        queue.sync {
+            var result: [SourceAppInfo] = []
+            rows("""
+                 SELECT
+                     CASE WHEN source_bundle_id != '' THEN source_bundle_id ELSE source_name END AS app_key,
+                     MAX(source_bundle_id) AS bid,
+                     MAX(source_name) AS sname,
+                     COUNT(*) AS cnt
+                 FROM Clipboard_Items
+                 WHERE source_bundle_id != '' OR source_name != ''
+                 GROUP BY app_key
+                 ORDER BY cnt DESC, sname ASC
+                 LIMIT ?
+                 """, [limit]) { stmt in
+                let key = text(stmt, 0)
+                let bid = text(stmt, 1)
+                let name = text(stmt, 2)
+                let cnt = Int(sqlite3_column_int64(stmt, 3))
+                let display = name.isEmpty ? bid : name
+                if !key.isEmpty {
+                    result.append(SourceAppInfo(key: key, bundleID: bid, name: display, count: cnt))
+                }
+            }
+            return result
         }
     }
 

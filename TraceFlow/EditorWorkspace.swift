@@ -11,6 +11,7 @@ struct EditorWorkspace: View {
     /// 左侧文件树（位于标签栏之下，与编辑区一起放在 HSplitView 里）
     let sidebar: AnyView
     let onOpenFolder: () -> Void
+    var onCloseWorkspace: (() -> Void)? = nil
     let onTogglePanel: () -> Void
     let onShowSettings: () -> Void
     let onRefresh: () -> Void
@@ -348,7 +349,10 @@ struct EditorWorkspace: View {
             }
             TFMenuDivider()
             TFMenuRow(symbol: "doc", title: "打开文件…", shortcut: "⌘O") { runMenu { openFile() } }
-            TFMenuRow(symbol: "folder", title: "打开文件夹…") { runMenu { onOpenFolder() } }
+            TFMenuRow(symbol: "folder.badge.plus", title: "添加工作文件夹…") { runMenu { onOpenFolder() } }
+            if tabs.workspaceURL != nil, let onCloseWorkspace {
+                TFMenuRow(symbol: "folder.badge.minus", title: "关闭全部工作区") { runMenu { onCloseWorkspace() } }
+            }
             TFMenuRow(symbol: "sidebar.left", title: sidebarVisible ? "折叠工作区" : "展开工作区", shortcut: "⌘B", checked: sidebarVisible) {
                 runMenu { sidebarVisible.toggle() }
             }

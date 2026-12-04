@@ -12,6 +12,7 @@ final class Store: ObservableObject {
     @Published var documents: [DocumentInfo] = []
     @Published var edges: [LineageEdge] = []
     @Published var tags: [TagInfo] = []
+    @Published var sourceApps: [SourceAppInfo] = []
     @Published var offlineIDs: Set<String> = []
     @Published var selectedClipID: String?
     @Published var selectedDocumentID: String?
@@ -215,12 +216,14 @@ final class Store: ObservableObject {
         let docs = db.fetchDocuments()
         let allEdges = db.fetchEdges()
         let allTags = db.allTags()
+        let allApps = db.allSourceApps()
         DispatchQueue.main.async {
             self.clips = loaded
             self.totalClipCount = total
             self.documents = docs
             self.edges = allEdges
             self.tags = allTags
+            self.sourceApps = allApps
             if self.selectedClipID == nil { self.selectedClipID = loaded.first?.id }
             tfLog("Store.reload completed: loaded=\(loaded.count), totalInDB=\(total)", category: "STORE")
         }
@@ -233,6 +236,7 @@ final class Store: ObservableObject {
         documents = db.fetchDocuments()
         edges = db.fetchEdges()
         tags = db.allTags()
+        sourceApps = db.allSourceApps()
         tfLog("Store.reloadOnMain: loaded=\(clips.count), totalInDB=\(totalClipCount)", category: "STORE")
     }
 

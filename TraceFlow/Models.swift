@@ -137,6 +137,14 @@ struct TagInfo: Identifiable, Hashable {
     var id: String { name }
 }
 
+struct SourceAppInfo: Identifiable, Hashable {
+    var key: String       // source_bundle_id（非空优先）或 source_name
+    var bundleID: String
+    var name: String
+    var count: Int
+    var id: String { key }
+}
+
 struct DocumentInfo: Identifiable, Hashable {
     var id: String
     var title: String
@@ -328,6 +336,8 @@ enum SettingsKey {
     static let appThemeMode = "tf.app.themeMode"
     static let panelAppearance = "tf.panel.appearance"
     static let panelFollowGlobalTheme = "tf.panel.followGlobalTheme"
+    static let panelBackgroundOpacity = "tf.panel.backgroundOpacity"
+    static let panelFilterShowAppNames = "tf.panel.filterShowAppNames"
     /// 关闭最后一个标签页时的行为（prompt / blankPage / closeWindow）
     static let actionOnLastTabClosed = "tf.actionOnLastTabClosed"
     /// 是否已经就「关闭最后一个标签页」询问过用户
