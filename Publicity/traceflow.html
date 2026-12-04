@@ -1,0 +1,1917 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TraceFlow — 为 macOS 打造的原生效率工作台</title>
+  <link rel="icon" type="image/webp" href="data:image/webp;base64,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" />
+  <style>
+    /* ==========================================================================
+       1. TraceFlow 真实设计令牌 (对齐 SharedUI.swift / FloatingPanel.swift / DiagramModels.swift)
+       ========================================================================== */
+    :root {
+      /* 页面背景与容器 */
+      --page-bg: #0e0e10;
+      --page-surface: #161618;
+      --page-border: rgba(255, 255, 255, 0.08);
+      --page-text: #f3f4f6;
+      --page-subtext: #9ca3af;
+
+      /* 主窗口真实色板 (Dark Mode) */
+      --chrome-bg: #181818;
+      --editor-bg: #1e1e1e;
+      --tab-inactive: #252526;
+      --blue-500: #3b82f6;
+      --blue-400: #60a5fa;
+      --line-accent: #61afef;
+      --line-hl-bg: rgba(97, 175, 239, 0.06);
+      --editor-text: #abb2bf;
+      --gutter-text: #858d9c;
+      --cursor-ln: rgba(255, 255, 255, 0.75);
+      --syn-kw: #c678dd;
+      --syn-amber: #e5c07b;
+      --syn-green: #22c55e;
+      --syn-str: #98c379;
+      --syn-comment: #5c6370;
+      --hairline: rgba(255, 255, 255, 0.06);
+      --border-10: rgba(255, 255, 255, 0.10);
+      --hover-bg: rgba(255, 255, 255, 0.05);
+      --dot-grid: rgba(255, 255, 255, 0.09);
+
+      /* 流程图节点色板 (Dark Mode) */
+      --node-green-fill: #1b2e26;
+      --node-green-stroke: #22c55e;
+      --node-green-text: #dcfce7;
+      --node-blue-fill: #1c2a3d;
+      --node-blue-stroke: #3b82f6;
+      --node-blue-text: #dbeafe;
+      --node-amber-fill: #332919;
+      --node-amber-stroke: #e5c07b;
+      --node-amber-text: #fef3c7;
+      --node-purple-fill: #2b2038;
+      --node-purple-stroke: #a855f7;
+      --node-purple-text: #f3e8ff;
+      --edge-default: #7d8799;
+
+      /* 剪贴板 HUDCard 与 Popover (Dark Mode) */
+      --hud-card-bg: rgba(34, 36, 42, 0.88);
+      --hud-card-border: rgba(255, 255, 255, 0.09);
+      --hud-popover-bg: rgba(30, 32, 38, 0.94);
+      --hud-input-bg: rgba(255, 255, 255, 0.07);
+      --hud-chip-bg: rgba(255, 255, 255, 0.07);
+      --hud-title: #f3f4f6;
+      --hud-muted: #9ca3af;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", Menlo, Monaco, Consolas, monospace;
+    }
+
+    [data-theme="light"] {
+      --page-bg: #f8fafc;
+      --page-surface: #ffffff;
+      --page-border: rgba(0, 0, 0, 0.08);
+      --page-text: #111827;
+      --page-subtext: #4b5563;
+
+      /* 主窗口真实色板 (Light Mode) */
+      --chrome-bg: #f3f4f6;
+      --editor-bg: #ffffff;
+      --tab-inactive: #e5e7eb;
+      --blue-500: #2563eb;
+      --blue-400: #3b82f6;
+      --line-accent: #2563eb;
+      --line-hl-bg: rgba(37, 99, 235, 0.06);
+      --editor-text: #1f2937;
+      --gutter-text: #9ca3af;
+      --cursor-ln: #111827;
+      --syn-kw: #9333ea;
+      --syn-amber: #b45309;
+      --syn-green: #16a34a;
+      --syn-str: #15803d;
+      --syn-comment: #9ca3af;
+      --hairline: rgba(0, 0, 0, 0.09);
+      --border-10: rgba(0, 0, 0, 0.11);
+      --hover-bg: rgba(0, 0, 0, 0.045);
+      --dot-grid: rgba(0, 0, 0, 0.12);
+
+      /* 流程图节点色板 (Light Mode) */
+      --node-green-fill: #dcfce7;
+      --node-green-stroke: #16a34a;
+      --node-green-text: #14532d;
+      --node-blue-fill: #dbeafe;
+      --node-blue-stroke: #2563eb;
+      --node-blue-text: #1e3a8a;
+      --node-amber-fill: #fef3c7;
+      --node-amber-stroke: #d97706;
+      --node-amber-text: #78350f;
+      --node-purple-fill: #f3e8ff;
+      --node-purple-stroke: #9333ea;
+      --node-purple-text: #581c87;
+      --edge-default: #64748b;
+
+      /* 剪贴板 HUDCard 与 Popover (Light Mode) */
+      --hud-card-bg: rgba(255, 255, 255, 0.90);
+      --hud-card-border: rgba(0, 0, 0, 0.09);
+      --hud-popover-bg: rgba(255, 255, 255, 0.96);
+      --hud-input-bg: rgba(0, 0, 0, 0.05);
+      --hud-chip-bg: rgba(0, 0, 0, 0.05);
+      --hud-title: #111827;
+      --hud-muted: #6b7280;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html {
+      scroll-behavior: smooth;
+      font-family: var(--font-sans);
+      background: var(--page-bg);
+      color: var(--page-text);
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      background: var(--page-bg);
+      color: var(--page-text);
+      line-height: 1.5;
+      overflow-x: hidden;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    button { font-family: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* ==========================================================================
+       2. 顶部固定毛玻璃导航栏
+       ========================================================================== */
+    .navbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      height: 54px;
+      background: rgba(14, 14, 16, 0.78);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border-bottom: 1px solid var(--page-border);
+      transition: background 0.2s ease;
+    }
+    [data-theme="light"] .navbar {
+      background: rgba(248, 250, 252, 0.82);
+    }
+    .nav-inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .tf-logo-box {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+    }
+    .tf-logo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: inherit;
+      display: block;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 13px;
+      color: var(--page-subtext);
+    }
+    .nav-links a:hover { color: var(--page-text); }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--page-border);
+      background: var(--page-surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      transition: background 0.15s ease;
+    }
+    .icon-btn:hover { background: var(--hover-bg); }
+    .btn-download {
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      background: var(--blue-500);
+      color: #fff;
+      transition: filter 0.15s ease;
+    }
+    .btn-download:hover { filter: brightness(1.08); }
+
+    /* ==========================================================================
+       3. 紧凑 Hero + 1:1 真实主窗口 (Editor + Flowchart)
+       ========================================================================== */
+    .hero-section {
+      padding: 86px 0 56px;
+    }
+    .hero-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 32px;
+    }
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--blue-400);
+      background: rgba(59, 130, 246, 0.1);
+      border: 1px solid rgba(59, 130, 246, 0.22);
+      margin-bottom: 14px;
+    }
+    .hero-title {
+      font-size: clamp(28px, 4.2vw, 42px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.18;
+      margin-bottom: 10px;
+    }
+    .hero-sub {
+      font-size: 14.5px;
+      color: var(--page-subtext);
+      line-height: 1.65;
+    }
+
+    /* Frameless macOS 窗口 (10px 圆角 + 1px hairline) */
+    .tf-window {
+      border-radius: 10px;
+      border: 1px solid var(--border-10);
+      background: var(--editor-bg);
+      overflow: hidden;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55), 0 0 0 0.5px var(--hairline);
+    }
+    [data-theme="light"] .tf-window {
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.12), 0 0 0 0.5px var(--hairline);
+    }
+
+    /* 顶部 36px Tab Bar */
+    .tf-tabbar {
+      height: 36px;
+      background: var(--chrome-bg);
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      user-select: none;
+    }
+    .tabbar-left {
+      display: flex;
+      align-items: center;
+      padding-left: 12px;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .traffic-lights {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .tl { width: 12px; height: 12px; border-radius: 50%; }
+    .tl-r { background: #ff5f56; }
+    .tl-y { background: #ffbd2e; }
+    .tl-g { background: #27c93f; }
+    .chrome-icon-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--gutter-text);
+    }
+    .chrome-icon-btn:hover { background: var(--hover-bg); color: var(--editor-text); }
+
+    .tabs-strip {
+      flex: 1;
+      display: flex;
+      align-items: stretch;
+      margin-left: 8px;
+      overflow-x: auto;
+    }
+    .tabs-strip::-webkit-scrollbar { display: none; }
+    .tf-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 12px;
+      min-width: 138px;
+      font-size: 12px;
+      color: var(--gutter-text);
+      background: var(--tab-inactive);
+      border-right: 1px solid var(--hairline);
+      border-top: 2px solid transparent;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .tf-tab:hover { color: var(--editor-text); }
+    .tf-tab.active {
+      background: var(--editor-bg);
+      color: var(--page-text);
+      border-top-color: var(--blue-500);
+      font-weight: 500;
+    }
+    .tab-close-slot {
+      margin-left: auto;
+      width: 14px;
+      height: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      color: var(--gutter-text);
+      border-radius: 3px;
+    }
+    .dirty-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--blue-500);
+      display: block;
+    }
+    .close-x { display: none; line-height: 1; }
+    .tf-tab.dirty:hover .dirty-dot { display: none; }
+    .tf-tab.dirty:hover .close-x { display: block; }
+    .tf-tab:not(.dirty) .close-x { display: block; opacity: 0; }
+    .tf-tab:not(.dirty):hover .close-x { opacity: 1; }
+
+    .tabbar-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 10px;
+      flex-shrink: 0;
+    }
+
+    /* 主窗口工作区主体 */
+    .tf-body {
+      display: flex;
+      height: 452px;
+    }
+
+    /* 左侧 210px 多工作区侧边栏 */
+    .tf-sidebar {
+      width: 210px;
+      flex-shrink: 0;
+      background: var(--chrome-bg);
+      border-right: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+      transition: width 0.18s ease, opacity 0.18s ease;
+    }
+    .tf-sidebar.hidden {
+      width: 0;
+      opacity: 0;
+      border-right: none;
+      overflow: hidden;
+    }
+    .sidebar-header {
+      height: 32px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--gutter-text);
+    }
+    .sidebar-tree {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 4px;
+      font-size: 12px;
+    }
+    .tree-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 5px;
+      color: var(--editor-text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tree-item:hover { background: var(--hover-bg); }
+    .tree-item.active {
+      background: rgba(59, 130, 246, 0.18);
+      color: var(--page-text);
+    }
+    .tree-chevron {
+      width: 12px;
+      height: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--gutter-text);
+      flex-shrink: 0;
+    }
+    .tree-path {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--gutter-text);
+      opacity: 0.72;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 82px;
+    }
+    .tree-group { padding-left: 14px; }
+    .tree-group.collapsed { display: none; }
+
+    /* 右侧主编辑区 / 画板区 */
+    .tf-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--editor-bg);
+    }
+    .tf-pane {
+      flex: 1;
+      display: none;
+      overflow: hidden;
+      position: relative;
+    }
+    .tf-pane.active { display: flex; flex-direction: column; }
+
+    /* 代码编辑器区域 (13px, line-height 21px) */
+    .code-scroll {
+      flex: 1;
+      overflow: auto;
+      padding: 8px 0;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 21px;
+      color: var(--editor-text);
+    }
+    .code-row {
+      display: flex;
+      align-items: stretch;
+      height: 21px;
+      padding-right: 16px;
+    }
+    .code-row.current {
+      background: var(--line-hl-bg);
+    }
+    .gutter-cell {
+      width: 54px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 10px;
+      color: var(--gutter-text);
+      font-size: 12px;
+      user-select: none;
+      position: relative;
+    }
+    .code-row.current .gutter-cell { color: var(--cursor-ln); }
+    .git-mark {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+    }
+    .git-mark.added { background: var(--syn-green); }
+    .git-mark.modified { background: var(--blue-500); }
+    .code-content {
+      padding-left: 12px;
+      white-space: pre;
+    }
+    .syn-kw { color: var(--syn-kw); }
+    .syn-fn { color: var(--line-accent); }
+    .syn-tp { color: var(--syn-amber); }
+    .syn-str { color: var(--syn-str); }
+    .syn-cm { color: var(--syn-comment); font-style: italic; }
+    .cursor-caret {
+      display: inline-block;
+      width: 2px;
+      height: 15px;
+      background: var(--blue-400);
+      vertical-align: text-bottom;
+      animation: caretBlink 1.05s steps(1) infinite;
+    }
+    @keyframes caretBlink { 50% { opacity: 0; } }
+
+    /* 底部 24px 状态栏 */
+    .tf-statusbar {
+      height: 24px;
+      background: var(--chrome-bg);
+      border-top: 1px solid var(--hairline);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--gutter-text);
+      user-select: none;
+    }
+
+    /* 流程图画布 (dot-grid + 左侧浮条 + 右上角 HUD) */
+    .diagram-canvas {
+      flex: 1;
+      position: relative;
+      background-color: var(--editor-bg);
+      background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+      background-size: 20px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .diagram-palette {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 10px;
+      background: var(--chrome-bg);
+      border: 1px solid var(--border-10);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      z-index: 2;
+    }
+    .palette-item {
+      width: 34px;
+      height: 34px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--editor-text);
+      transition: background 0.12s ease;
+    }
+    .palette-item:hover { background: var(--hover-bg); color: var(--blue-400); }
+    .diagram-zoom-hud {
+      position: absolute;
+      top: 12px;
+      right: 14px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: var(--chrome-bg);
+      border: 1px solid var(--border-10);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--editor-text);
+      z-index: 2;
+    }
+    .diagram-hint {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--chrome-bg);
+      border: 1px solid var(--hairline);
+      font-size: 11px;
+      color: var(--gutter-text);
+    }
+    .diagram-svg {
+      width: 100%;
+      max-width: 780px;
+      height: auto;
+    }
+    .svg-edge-hit {
+      cursor: pointer;
+      transition: stroke 0.15s ease;
+    }
+
+    /* ==========================================================================
+       4. 独立毛玻璃悬浮剪贴板抽屉展示区 (FloatingPanel.swift)
+       ========================================================================== */
+    .section-block {
+      padding: 56px 0;
+    }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .section-head h2 {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+    .section-head p {
+      font-size: 13.5px;
+      color: var(--page-subtext);
+    }
+    .opacity-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: var(--page-surface);
+      border: 1px solid var(--page-border);
+      font-size: 12px;
+      color: var(--page-subtext);
+    }
+    .opacity-control input[type="range"] {
+      width: 120px;
+      accent-color: var(--blue-500);
+      cursor: pointer;
+    }
+
+    /* 模拟桌面壁纸背景，用于真实展现毛玻璃透光与 0%-100% 透明度 */
+    .clipboard-stage {
+      position: relative;
+      border-radius: 16px;
+      border: 1px solid var(--border-10);
+      padding: 52px 0 0;
+      overflow: visible;
+      background:
+        radial-gradient(circle at 15% 25%, rgba(59, 130, 246, 0.32), transparent 42%),
+        radial-gradient(circle at 82% 20%, rgba(168, 85, 247, 0.28), transparent 44%),
+        radial-gradient(circle at 50% 85%, rgba(34, 197, 94, 0.18), transparent 50%),
+        #11131a;
+    }
+    [data-theme="light"] .clipboard-stage {
+      background:
+        radial-gradient(circle at 15% 25%, rgba(59, 130, 246, 0.22), transparent 45%),
+        radial-gradient(circle at 82% 20%, rgba(168, 85, 247, 0.18), transparent 45%),
+        radial-gradient(circle at 50% 85%, rgba(14, 165, 233, 0.16), transparent 50%),
+        #e2e8f0;
+    }
+
+    /* 底部贴边全宽抽屉 (top-left & top-right 16px, blur 24px) */
+    .floating-drawer {
+      position: relative;
+      border-radius: 16px 16px 15px 15px;
+      border-top: 1px solid var(--border-10);
+      backdrop-filter: blur(24px) saturate(165%);
+      -webkit-backdrop-filter: blur(24px) saturate(165%);
+      transition: background-color 0.1s ease;
+    }
+
+    /* 48px Header Bar */
+    .drawer-header {
+      height: 48px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .drawer-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--hud-title);
+      flex-shrink: 0;
+    }
+    .drawer-search-wrap {
+      position: relative;
+      flex: 1;
+      max-width: 440px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--hud-input-bg);
+      border: 1px solid var(--hairline);
+      padding: 0 6px 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .drawer-search-wrap input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--hud-title);
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    .drawer-search-wrap input::placeholder { color: var(--hud-muted); }
+
+    .tag-filter-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      height: 22px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      background: var(--hud-chip-bg);
+      border: 1px solid var(--hairline);
+      color: var(--hud-title);
+      flex-shrink: 0;
+    }
+    .tag-filter-btn.has-filter,
+    .tag-filter-btn:hover {
+      border-color: var(--blue-500);
+      color: var(--blue-400);
+    }
+    .keycap {
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--hud-muted);
+      background: var(--hud-chip-bg);
+      border: 1px solid var(--hairline);
+    }
+
+    .drawer-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .drawer-count {
+      font-size: 11.5px;
+      color: var(--hud-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .seg-control {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 7px;
+      background: var(--hud-input-bg);
+      border: 1px solid var(--hairline);
+      font-size: 11.5px;
+    }
+    .seg-btn {
+      padding: 2px 9px;
+      border-radius: 5px;
+      color: var(--hud-muted);
+    }
+    .seg-btn.active {
+      background: var(--blue-500);
+      color: #fff;
+      font-weight: 500;
+    }
+
+    /* ClipTagFilterPopover (360px 宽，流式标签 + 6列 34x34 应用图标网格) */
+    .filter-popover {
+      position: absolute;
+      top: 40px;
+      right: 0;
+      width: 360px;
+      max-width: calc(100vw - 40px);
+      border-radius: 12px;
+      background: var(--hud-popover-bg);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--border-10);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      padding: 14px;
+      z-index: 40;
+      display: none;
+    }
+    .filter-popover.open { display: block; }
+    .popover-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--hud-title);
+    }
+    .popover-sec-label {
+      font-size: 11px;
+      color: var(--hud-muted);
+      margin-bottom: 8px;
+    }
+    /* 流式自动拼接标签 */
+    .popover-flow-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .pop-tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      background: var(--hud-chip-bg);
+      border: 1px solid transparent;
+      color: var(--hud-title);
+      white-space: nowrap;
+    }
+    .pop-tag-chip:hover { border-color: var(--border-10); }
+    .pop-tag-chip.selected {
+      background: rgba(59, 130, 246, 0.18);
+      border-color: var(--blue-500);
+      color: var(--blue-400);
+    }
+    .pop-tag-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .pop-tag-cnt {
+      font-size: 10.5px;
+      color: var(--hud-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 6 列 34x34 应用大图标网格 */
+    .popover-app-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .pop-app-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 2px;
+      border-radius: 8px;
+      border: 1.5px solid transparent;
+      position: relative;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .pop-app-cell:hover { background: var(--hover-bg); }
+    .pop-app-cell.selected {
+      background: rgba(59, 130, 246, 0.14);
+      border-color: var(--blue-500);
+    }
+    .pop-app-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+    .pop-app-check {
+      position: absolute;
+      top: 1px;
+      right: 1px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--blue-500);
+      color: #fff;
+      font-size: 9px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .pop-app-cell.selected .pop-app-check { display: flex; }
+    .pop-app-name {
+      font-size: 10px;
+      color: var(--hud-muted);
+      max-width: 50px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: none;
+    }
+    .popover-app-grid.show-names .pop-app-name { display: block; }
+
+    .popover-footer-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--hairline);
+      font-size: 11.5px;
+      color: var(--hud-muted);
+    }
+    .tf-switch {
+      width: 32px;
+      height: 18px;
+      border-radius: 999px;
+      background: var(--hud-chip-bg);
+      border: 1px solid var(--border-10);
+      position: relative;
+      transition: background 0.18s ease;
+    }
+    .tf-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.18s ease;
+    }
+    .tf-switch.on { background: var(--blue-500); border-color: var(--blue-500); }
+    .tf-switch.on::after { transform: translateX(14px); }
+
+    /* HUDCard 列表 (横向 260x288 / 竖向网格) */
+    .cards-viewport {
+      padding: 16px;
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .cards-viewport::-webkit-scrollbar { display: none; }
+    .cards-viewport.vertical {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      max-height: 360px;
+      overflow-y: auto;
+    }
+
+    .hud-card {
+      position: relative;
+      width: 260px;
+      height: 288px;
+      flex-shrink: 0;
+      border-radius: 13px;
+      background: var(--hud-card-bg);
+      border: 1px solid var(--hud-card-border);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .cards-viewport.vertical .hud-card {
+      width: 100%;
+      height: 230px;
+    }
+    .hud-card:hover {
+      border-color: var(--blue-500);
+      transform: translateY(-2px);
+    }
+    /* 卡片左上角来源应用品牌色微弱径向辉光 */
+    .hud-card-glow {
+      position: absolute;
+      top: -28px;
+      left: -28px;
+      width: 130px;
+      height: 130px;
+      border-radius: 50%;
+      opacity: 0.22;
+      filter: blur(26px);
+      pointer-events: none;
+    }
+    .hud-card-header {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .hud-app-squircle {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    }
+    .hud-meta {
+      min-width: 0;
+      flex: 1;
+    }
+    .hud-app-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--hud-title);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hud-time {
+      font-size: 11px;
+      color: var(--hud-muted);
+    }
+    .hud-card-body {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      font-size: 12.5px;
+      color: var(--editor-text);
+      line-height: 1.55;
+    }
+    .hud-code-box {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      padding: 9px;
+      border-radius: 8px;
+      background: var(--hud-input-bg);
+      border: 1px solid var(--hairline);
+      word-break: break-all;
+      color: var(--hud-title);
+    }
+    .hud-color-swatch {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 9px;
+      background: var(--hud-input-bg);
+      border: 1px solid var(--hairline);
+    }
+    .swatch-box {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .hud-card-footer {
+      position: relative;
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .hud-tags-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow: hidden;
+    }
+    .hud-tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      background: var(--hud-chip-bg);
+      color: var(--hud-title);
+      white-space: nowrap;
+    }
+    .hud-add-tag {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: var(--hud-chip-bg);
+      color: var(--hud-muted);
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .hud-lineage-pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 500;
+      background: rgba(59, 130, 246, 0.14);
+      color: var(--blue-400);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       5. 3 列简洁特性亮点与页脚
+       ========================================================================== */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .feature-card {
+      padding: 22px;
+      border-radius: 12px;
+      background: var(--page-surface);
+      border: 1px solid var(--page-border);
+    }
+    .feature-card h3 {
+      font-size: 15.5px;
+      font-weight: 600;
+      margin: 12px 0 6px;
+    }
+    .feature-card p {
+      font-size: 13px;
+      color: var(--page-subtext);
+      line-height: 1.65;
+    }
+    .feat-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: rgba(59, 130, 246, 0.12);
+      color: var(--blue-400);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    footer {
+      border-top: 1px solid var(--page-border);
+      padding: 28px 0 38px;
+      margin-top: 24px;
+      font-size: 12.5px;
+      color: var(--page-subtext);
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    /* 轻提示 Toast */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: var(--chrome-bg);
+      border: 1px solid var(--border-10);
+      color: var(--page-text);
+      font-size: 12.5px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 200;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 860px) {
+      .features-grid { grid-template-columns: 1fr; }
+      .tf-sidebar { display: none; }
+      .nav-links { display: none; }
+      .drawer-count { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部固定毛玻璃导航栏 -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#" class="nav-brand">
+        <div class="tf-logo-box" aria-hidden="true">
+          <img class="tf-logo-img" alt="TraceFlow Logo" src="data:image/webp;base64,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" />
+        </div>
+        <span>TraceFlow</span>
+      </a>
+
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#workbench">实时工作台</a>
+        <a href="#clipboard">剪贴板抽屉</a>
+        <a href="#features">核心特性</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="theme-btn" class="icon-btn" title="切换亮色 / 暗色模式" aria-label="切换主题">🌙</button>
+        <button class="btn-download" onclick="showToast('TraceFlow v1.0 (macOS 12+ Apple Silicon 原生包)')">下载 macOS 版</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 首屏 + 1:1 真实主窗口 -->
+  <section id="workbench" class="hero-section">
+    <div class="container">
+      <div class="hero-head">
+        <div class="hero-pill">SwiftUI + AppKit · macOS 12+ 原生构建</div>
+        <h1 class="hero-title">为 macOS 打造的原生效率工作台</h1>
+        <p class="hero-sub">
+          大文件多工作区代码编辑器、原生程序流程图画板与毛玻璃悬浮剪贴板合而为一。点击下方标签页、侧边栏目录或连线，直接体验真实程序界面。
+        </p>
+      </div>
+
+      <!-- 1:1 真实 TraceFlow 主窗口 -->
+      <div class="tf-window">
+        <!-- 36px 顶栏：交通灯 + 标签页 + 右侧工具 -->
+        <div class="tf-tabbar">
+          <div class="tabbar-left">
+            <div class="traffic-lights">
+              <span class="tl tl-r"></span>
+              <span class="tl tl-y"></span>
+              <span class="tl tl-g"></span>
+            </div>
+            <button class="chrome-icon-btn" title="切换工作区侧边栏" onclick="toggleSidebar()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="tabs-strip" role="tablist">
+            <button class="tf-tab active dirty" data-tab="swift" onclick="switchEditorTab('swift')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="#F97316"><path d="M20.5 16.2c-2.6 3.5-7.4 4.8-11.8 2.8-2.3-1-4.1-2.8-5.2-5 1.8 1.4 4.1 2.1 6.5 1.7-3.4-2.1-5.6-5.7-5.8-9.7 2.2 2.4 5.1 4.1 8.3 4.8-2-2.4-2.9-5.5-2.4-8.6 3.5 3.3 5.7 7.8 6.1 12.6 1.5-.3 3-.9 4.3-1.8 0 1.1-.1 2.2 0 3.2z"/></svg>
+              <span>EditorSession.swift</span>
+              <span class="tab-close-slot"><span class="dirty-dot"></span><span class="close-x">×</span></span>
+            </button>
+
+            <button class="tf-tab" data-tab="flow" onclick="switchEditorTab('flow')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="2">
+                <rect x="3" y="4" width="7" height="5" rx="1.5"/><rect x="14" y="15" width="7" height="5" rx="1.5"/><path d="M10 6.5h4v11h0"/>
+              </svg>
+              <span>deployment.tfflow</span>
+              <span class="tab-close-slot"><span class="close-x">×</span></span>
+            </button>
+
+            <button class="tf-tab" data-tab="md" onclick="switchEditorTab('md')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#A855F7" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+              </svg>
+              <span>notes.md</span>
+              <span class="tab-close-slot"><span class="close-x">×</span></span>
+            </button>
+          </div>
+
+          <div class="tabbar-right">
+            <button class="chrome-icon-btn" title="新建标签页" onclick="showToast('新建未命名文本标签页')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button class="chrome-icon-btn" title="唤出剪贴板抽屉" onclick="document.getElementById('clipboard').scrollIntoView({behavior:'smooth'})">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+            </button>
+            <button class="chrome-icon-btn" title="设置" onclick="showToast('偏好设置：主题配色 / 剪贴板透明度 / 来源应用显示名称')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 主体：210px 多工作区侧边栏 + 编辑器/画板 -->
+        <div class="tf-body">
+          <aside id="tf-sidebar" class="tf-sidebar">
+            <div class="sidebar-header">
+              <span>工作区 (2)</span>
+              <div style="display:flex;gap:2px;">
+                <button class="chrome-icon-btn" title="添加工作文件夹" onclick="showToast('支持多选加载任意工作文件夹并自动标注路径')">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+                </button>
+                <button class="chrome-icon-btn" title="关闭全部工作区" onclick="showToast('已清空当前工作区列表')">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="sidebar-tree">
+              <!-- 工作区 1: TraceFlow -->
+              <div class="tree-item" onclick="toggleFolder('grp-tf', this, '#3B82F6')">
+                <span class="tree-chevron">▾</span>
+                <svg class="folder-svg" width="13" height="13" viewBox="0 0 24 24" fill="#3B82F6" stroke="#3B82F6" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span style="font-weight:600;">TraceFlow</span>
+                <span class="tree-path">~/Desktop/Project/Mac</span>
+              </div>
+              <div id="grp-tf" class="tree-group">
+                <div class="tree-item" onclick="toggleFolder('grp-tf-sub', this, '#E5C07B')">
+                  <span class="tree-chevron">▾</span>
+                  <svg class="folder-svg" width="13" height="13" viewBox="0 0 24 24" fill="#E5C07B" stroke="#E5C07B" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                  <span>TraceFlow</span>
+                </div>
+                <div id="grp-tf-sub" class="tree-group">
+                  <div class="tree-item active" data-file="swift" onclick="switchEditorTab('swift')">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="#F97316"><path d="M20.5 16.2c-2.6 3.5-7.4 4.8-11.8 2.8-2.3-1-4.1-2.8-5.2-5 1.8 1.4 4.1 2.1 6.5 1.7-3.4-2.1-5.6-5.7-5.8-9.7 2.2 2.4 5.1 4.1 8.3 4.8-2-2.4-2.9-5.5-2.4-8.6 3.5 3.3 5.7 7.8 6.1 12.6 1.5-.3 3-.9 4.3-1.8 0 1.1-.1 2.2 0 3.2z"/></svg>
+                    <span>EditorSession.swift</span>
+                  </div>
+                  <div class="tree-item" data-file="flow" onclick="switchEditorTab('flow')">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="2"><rect x="3" y="4" width="7" height="5" rx="1.5"/><rect x="14" y="15" width="7" height="5" rx="1.5"/><path d="M10 6.5h4v11h0"/></svg>
+                    <span>deployment.tfflow</span>
+                  </div>
+                  <div class="tree-item" data-file="md" onclick="switchEditorTab('md')">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#A855F7" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <span>notes.md</span>
+                  </div>
+                </div>
+
+                <!-- Diagrams (默认折叠，空心线框文件夹) -->
+                <div class="tree-item" onclick="toggleFolder('grp-diag', this, '#E5C07B')">
+                  <span class="tree-chevron">▸</span>
+                  <svg class="folder-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#858D9C" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                  <span>Diagrams</span>
+                </div>
+                <div id="grp-diag" class="tree-group collapsed">
+                  <div class="tree-item" onclick="switchEditorTab('flow')">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="#F97316"><circle cx="12" cy="12" r="5"/></svg>
+                    <span>DiagramRenderer.swift</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 工作区 2: Backend-API -->
+              <div class="tree-item" style="margin-top:4px;" onclick="toggleFolder('grp-be', this, '#3B82F6')">
+                <span class="tree-chevron">▾</span>
+                <svg class="folder-svg" width="13" height="13" viewBox="0 0 24 24" fill="#3B82F6" stroke="#3B82F6" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span style="font-weight:600;">Backend-API</span>
+                <span class="tree-path">~/Work/Services</span>
+              </div>
+              <div id="grp-be" class="tree-group">
+                <div class="tree-item" onclick="toggleFolder('grp-src', this, '#E5C07B')">
+                  <span class="tree-chevron">▸</span>
+                  <svg class="folder-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#858D9C" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                  <span>src</span>
+                </div>
+                <div id="grp-src" class="tree-group collapsed">
+                  <div class="tree-item" onclick="showToast('已打开 GatewayController.java')">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                    <span>GatewayController.java</span>
+                  </div>
+                </div>
+                <div class="tree-item" onclick="showToast('已打开 application.yml')">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="2"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>
+                  <span>application.yml</span>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- 右侧主内容区 -->
+          <div class="tf-main">
+            <!-- Pane 1: EditorSession.swift -->
+            <div id="pane-swift" class="tf-pane active">
+              <div class="code-scroll">
+                <div class="code-row"><div class="gutter-cell">8</div><div class="code-content"><span class="syn-kw">final class</span> <span class="syn-tp">EditorSession</span>: <span class="syn-tp">ObservableObject</span> {</div></div>
+                <div class="code-row"><div class="gutter-cell">9</div><div class="code-content">    <span class="syn-kw">@Published var</span> isDirty: <span class="syn-tp">Bool</span> = <span class="syn-kw">false</span></div></div>
+                <div class="code-row"><div class="gutter-cell">10<span class="git-mark added" title="新增行"></span></div><div class="code-content">    <span class="syn-kw">@Published var</span> addedLines: <span class="syn-tp">IndexSet</span> = []</div></div>
+                <div class="code-row"><div class="gutter-cell">11<span class="git-mark added" title="新增行"></span></div><div class="code-content">    <span class="syn-kw">@Published var</span> modifiedLines: <span class="syn-tp">IndexSet</span> = []</div></div>
+                <div class="code-row"><div class="gutter-cell">12</div><div class="code-content"></div></div>
+                <div class="code-row"><div class="gutter-cell">13</div><div class="code-content">    <span class="syn-cm">/// 实时追踪自上次保存以来的行级变更，驱动行号槽 3px 竖条</span></div></div>
+                <div class="code-row current"><div class="gutter-cell">14<span class="git-mark modified" title="修改行"></span></div><div class="code-content">    <span class="syn-kw">func</span> <span class="syn-fn">recomputeLineDiff</span>(against saved: [<span class="syn-tp">String</span>]) {<span class="cursor-caret"></span></div></div>
+                <div class="code-row"><div class="gutter-cell">15<span class="git-mark modified" title="修改行"></span></div><div class="code-content">        <span class="syn-kw">let</span> current = pieceTable.<span class="syn-fn">snapshotLines</span>()</div></div>
+                <div class="code-row"><div class="gutter-cell">16</div><div class="code-content">        <span class="syn-kw">var</span> nextAdded = <span class="syn-tp">IndexSet</span>()</div></div>
+                <div class="code-row"><div class="gutter-cell">17</div><div class="code-content">        <span class="syn-kw">var</span> nextModified = <span class="syn-tp">IndexSet</span>()</div></div>
+                <div class="code-row"><div class="gutter-cell">18</div><div class="code-content">        <span class="syn-kw">for</span> (idx, line) <span class="syn-kw">in</span> current.<span class="syn-fn">enumerated</span>() {</div></div>
+                <div class="code-row"><div class="gutter-cell">19</div><div class="code-content">            <span class="syn-kw">if</span> idx &gt;= saved.count { nextAdded.<span class="syn-fn">insert</span>(idx) }</div></div>
+                <div class="code-row"><div class="gutter-cell">20</div><div class="code-content">            <span class="syn-kw">else if</span> saved[idx] != line { nextModified.<span class="syn-fn">insert</span>(idx) }</div></div>
+                <div class="code-row"><div class="gutter-cell">21</div><div class="code-content">        }</div></div>
+                <div class="code-row"><div class="gutter-cell">22</div><div class="code-content">        <span class="syn-kw">self</span>.addedLines = nextAdded; <span class="syn-kw">self</span>.modifiedLines = nextModified</div></div>
+                <div class="code-row"><div class="gutter-cell">23</div><div class="code-content">    }</div></div>
+                <div class="code-row"><div class="gutter-cell">24</div><div class="code-content">}</div></div>
+              </div>
+            </div>
+
+            <!-- Pane 2: deployment.tfflow (DiagramRenderer.swift) -->
+            <div id="pane-flow" class="tf-pane">
+              <div class="diagram-canvas">
+                <!-- 左侧浮动图元工具条 -->
+                <div class="diagram-palette" aria-label="图元工具栏">
+                  <button class="palette-item" title="开始 / 结束" onclick="showToast('拖入开始/结束节点')">
+                    <svg width="18" height="12" viewBox="0 0 24 14"><rect x="1" y="1" width="22" height="12" rx="6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                  </button>
+                  <button class="palette-item" title="处理步骤" onclick="showToast('拖入处理节点')">
+                    <svg width="18" height="14" viewBox="0 0 24 16"><rect x="1" y="1" width="22" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                  </button>
+                  <button class="palette-item" title="条件判断" onclick="showToast('拖入菱形判断节点')">
+                    <svg width="18" height="16" viewBox="0 0 24 20"><polygon points="12,1 23,10 12,19 1,10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                  </button>
+                  <button class="palette-item" title="输入 / 输出" onclick="showToast('拖入输入输出节点')">
+                    <svg width="18" height="14" viewBox="0 0 24 16"><polygon points="5,1 23,1 19,15 1,15" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                  </button>
+                </div>
+
+                <!-- 右上角缩放 HUD -->
+                <div class="diagram-zoom-hud">100%</div>
+                <div class="diagram-hint">点击任意连线可高亮并显示可拖拽端点手柄</div>
+
+                <!-- 1:1 流程图 SVG -->
+                <svg class="diagram-svg" viewBox="0 0 780 340" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <marker id="m-def" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--edge-default)"/></marker>
+                    <marker id="m-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#3B82F6"/></marker>
+                    <marker id="m-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#4ADE80"/></marker>
+                    <marker id="m-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#F87171"/></marker>
+                  </defs>
+
+                  <!-- 连线 1: Start -> Process -->
+                  <path id="edge-1" class="svg-edge-hit" d="M 188 170 L 244 170" stroke="var(--edge-default)" stroke-width="2" marker-end="url(#m-def)" onclick="selectEdge('edge-1', 188, 170, 244, 170)"/>
+                  <!-- 连线 2: Process -> Decision -->
+                  <path id="edge-2" class="svg-edge-hit" d="M 416 170 L 466 170" stroke="var(--edge-default)" stroke-width="2" marker-end="url(#m-def)" onclick="selectEdge('edge-2', 416, 170, 466, 170)"/>
+                  <!-- 连线 3: Decision -> Push HUD ("否" #4ADE80) -->
+                  <path id="edge-3" class="svg-edge-hit" d="M 540 130 L 540 82 Q 540 74 548 74 L 602 74" stroke="#4ADE80" stroke-width="2" marker-end="url(#m-green)" onclick="selectEdge('edge-3', 540, 130, 602, 74)"/>
+                  <!-- 连线 4: Decision -> Drop ("是" #F87171) -->
+                  <path id="edge-4" class="svg-edge-hit" d="M 540 210 L 540 258 Q 540 266 548 266 L 602 266" stroke="#F87171" stroke-width="2" marker-end="url(#m-red)" onclick="selectEdge('edge-4', 540, 210, 602, 266)"/>
+
+                  <!-- 连线文字标签 -->
+                  <rect x="526" y="88" width="28" height="20" rx="5" fill="#16A34A"/>
+                  <text x="540" y="102" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="600">否</text>
+                  <rect x="526" y="230" width="28" height="20" rx="5" fill="#DC2626"/>
+                  <text x="540" y="244" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="600">是</text>
+
+                  <!-- 节点 1: Start (Green Pill) -->
+                  <rect x="56" y="146" width="132" height="48" rx="24" fill="var(--node-green-fill)" stroke="var(--node-green-stroke)" stroke-width="1.8"/>
+                  <text x="122" y="174" text-anchor="middle" fill="var(--node-green-text)" font-size="12.5" font-weight="600">收到剪贴板事件</text>
+
+                  <!-- 节点 2: Process (Blue, 带 4 角 7x7 拉伸手柄 + 4 个端口圆点) -->
+                  <rect x="246" y="140" width="170" height="60" rx="8" fill="var(--node-blue-fill)" stroke="var(--node-blue-stroke)" stroke-width="2"/>
+                  <text x="331" y="174" text-anchor="middle" fill="var(--node-blue-text)" font-size="12.5" font-weight="600">写入 SQLite &amp; 提取图标</text>
+                  <!-- 4 角 7x7px Resize Handles -->
+                  <rect x="242.5" y="136.5" width="7" height="7" rx="1.5" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.6"/>
+                  <rect x="412.5" y="136.5" width="7" height="7" rx="1.5" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.6"/>
+                  <rect x="242.5" y="196.5" width="7" height="7" rx="1.5" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.6"/>
+                  <rect x="412.5" y="196.5" width="7" height="7" rx="1.5" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.6"/>
+                  <!-- 4 Port Dots -->
+                  <circle cx="331" cy="140" r="3.5" fill="#3B82F6"/>
+                  <circle cx="331" cy="200" r="3.5" fill="#3B82F6"/>
+                  <circle cx="246" cy="170" r="3.5" fill="#3B82F6"/>
+                  <circle cx="416" cy="170" r="3.5" fill="#3B82F6"/>
+
+                  <!-- 节点 3: Decision (Amber Diamond) -->
+                  <polygon points="540,130 612,170 540,210 468,170" fill="var(--node-amber-fill)" stroke="var(--node-amber-stroke)" stroke-width="1.8"/>
+                  <text x="540" y="174" text-anchor="middle" fill="var(--node-amber-text)" font-size="12" font-weight="600">是否命中过滤?</text>
+
+                  <!-- 节点 4: Process (Purple) -->
+                  <rect x="604" y="48" width="144" height="52" rx="8" fill="var(--node-purple-fill)" stroke="var(--node-purple-stroke)" stroke-width="1.8"/>
+                  <text x="676" y="78" text-anchor="middle" fill="var(--node-purple-text)" font-size="12.5" font-weight="600">推送 HUD 悬浮抽屉</text>
+
+                  <!-- 节点 5: 忽略记录 -->
+                  <rect x="604" y="242" width="144" height="48" rx="8" fill="var(--chrome-bg)" stroke="var(--edge-default)" stroke-width="1.5" stroke-dasharray="4 3"/>
+                  <text x="676" y="270" text-anchor="middle" fill="var(--gutter-text)" font-size="12">静默忽略敏感应用</text>
+
+                  <!-- 选中连线时显示的蓝色可拖拽端点手柄 -->
+                  <g id="edge-handles" style="display:none;">
+                    <circle id="eh-start" cx="0" cy="0" r="5" fill="#3B82F6" stroke="#FFFFFF" stroke-width="1.8"/>
+                    <circle id="eh-end" cx="0" cy="0" r="5" fill="#3B82F6" stroke="#FFFFFF" stroke-width="1.8"/>
+                  </g>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Pane 3: notes.md -->
+            <div id="pane-md" class="tf-pane">
+              <div class="code-scroll">
+                <div class="code-row"><div class="gutter-cell">1</div><div class="code-content"><span class="syn-kw"># TraceFlow v1.0 发布检查清单</span></div></div>
+                <div class="code-row"><div class="gutter-cell">2</div><div class="code-content"></div></div>
+                <div class="code-row"><div class="gutter-cell">3</div><div class="code-content">- [x] Info.plist 注册 <span class="syn-str">LSItemContentTypes</span>（支持系统「打开方式」）</div></div>
+                <div class="code-row"><div class="gutter-cell">4</div><div class="code-content">- [x] 悬浮剪贴板 GPU 合成原地展开，上下双屏零穿帮</div></div>
+                <div class="code-row"><div class="gutter-cell">5<span class="git-mark added"></span></div><div class="code-content">- [x] 标签筛选 Popover：流式自动换行 + 6 列 34px 应用大图标</div></div>
+                <div class="code-row current"><div class="gutter-cell">6</div><div class="code-content">- [x] 移除 Dock 激活时同步 <span class="syn-fn">recentDocumentURLs</span> 阻塞<span class="cursor-caret"></span></div></div>
+              </div>
+            </div>
+
+            <!-- 底部 24px 状态栏 -->
+            <div class="tf-statusbar">
+              <div id="status-left">UTF-8 · LF · Swift · 4 空格</div>
+              <div id="status-right">行 14, 列 28 · 已修改</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 独立毛玻璃悬浮剪贴板抽屉展示区 -->
+  <section id="clipboard" class="section-block">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h2>原生毛玻璃悬浮剪贴板（FloatingPanel）</h2>
+          <p>点击搜索框右侧「标签」展开多选气泡，或拖动滑块实时体验 0% 纯透毛玻璃到 100% 实心背景。</p>
+        </div>
+        <div class="opacity-control">
+          <span>透明</span>
+          <input id="bg-opacity-slider" type="range" min="0" max="100" value="55" aria-label="剪贴板背景透明度" />
+          <span>不透明</span>
+          <strong id="bg-opacity-val" style="font-family:var(--font-mono);color:var(--page-text);min-width:34px;">55%</strong>
+        </div>
+      </div>
+
+      <div class="clipboard-stage">
+        <div id="floating-drawer" class="floating-drawer">
+          <!-- 48px 顶栏 -->
+          <div class="drawer-header">
+            <div class="drawer-brand">
+              <div class="tf-logo-box" style="width:28px;height:28px;border-radius:7px;">
+                <img class="tf-logo-img" alt="TraceFlow Logo" src="data:image/webp;base64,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" />
+              </div>
+              <span>TraceFlow</span>
+            </div>
+
+            <div class="drawer-search-wrap">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--hud-muted)" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="hud-search" type="text" placeholder="搜索内容、来源应用或标签…" />
+              <button id="tag-filter-trigger" class="tag-filter-btn" onclick="toggleFilterPopover(event)">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+                <span id="tag-btn-label">标签</span>
+              </button>
+              <span class="keycap">⌘F</span>
+
+              <!-- Exact ClipTagFilterPopover (360px 宽) -->
+              <div id="filter-popover" class="filter-popover" onclick="event.stopPropagation()">
+                <div class="popover-title-row">
+                  <span>筛选标签与来源应用</span>
+                  <button style="font-size:11px;color:var(--blue-400);" onclick="clearAllHudFilters()">清空</button>
+                </div>
+
+                <div class="popover-sec-label">自定义标签</div>
+                <div id="popover-flow-tags" class="popover-flow-tags"></div>
+
+                <div class="popover-sec-label">来源应用（支持多选）</div>
+                <div id="popover-app-grid" class="popover-app-grid"></div>
+
+                <div class="popover-footer-toggle">
+                  <span>来源应用图标下方显示名称</span>
+                  <button id="show-app-names-switch" class="tf-switch" role="switch" aria-checked="false" onclick="toggleShowAppNames()"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="drawer-right">
+              <span id="hud-count" class="drawer-count">匹配 6 / 12,480 条</span>
+              <div class="seg-control">
+                <button id="seg-h" class="seg-btn active" onclick="setHudLayout('horizontal')">横向</button>
+                <button id="seg-v" class="seg-btn" onclick="setHudLayout('vertical')">竖向</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- HUDCard 卡片列表 -->
+          <div id="hud-cards" class="cards-viewport"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 列核心特性 -->
+  <section id="features" class="section-block">
+    <div class="container">
+      <div class="features-grid">
+        <article class="feature-card">
+          <div class="feat-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <h3>原生 SwiftUI + AppKit 零卡顿</h3>
+          <p>直接调用 CoreGraphics 与本地 SQLite WAL 引擎，2 万条剪贴板历史毫秒级检索，告别 Electron 内存占用与 Dock 激活阻塞。</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feat-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <h3>多工作区与大文件编辑</h3>
+          <p>同时挂载多个工作文件夹并标注路径，自定义文件/目录图标；行号槽 Git 风格增改竖条，68MB+ 大日志后台异步排版秒开。</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feat-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
+          <h3>上下双屏不越界与系统级集成</h3>
+          <p>悬浮面板采用 GPU 合成原地展开，上下双屏绝不穿帮；完整注册 macOS「打开方式」，一键设为文本、日志与 .tfflow 默认程序。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="tf-logo-box" style="width:22px;height:22px;border-radius:6px;">
+          <img class="tf-logo-img" alt="TraceFlow Logo" src="data:image/webp;base64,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" />
+        </div>
+        <span><strong style="color:var(--page-text);">TraceFlow</strong> · Native macOS Productivity Workbench</span>
+      </div>
+      <div>SwiftUI · AppKit · SQLite WAL · 100% 本地离线</div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    /* ========================================================================
+       1. 亮色 / 暗色主题切换 (严格同步真实色板)
+       ======================================================================== */
+    const htmlEl = document.documentElement;
+    const themeBtn = document.getElementById('theme-btn');
+
+    function updateDrawerGlass() {
+      const pct = Number(document.getElementById('bg-opacity-slider').value);
+      document.getElementById('bg-opacity-val').textContent = pct + '%';
+      const drawer = document.getElementById('floating-drawer');
+      const isDark = htmlEl.getAttribute('data-theme') === 'dark';
+      const alpha = (pct / 100) * (isDark ? 0.94 : 0.96);
+      drawer.style.backgroundColor = isDark
+        ? `rgba(24, 24, 28, ${alpha.toFixed(2)})`
+        : `rgba(243, 244, 246, ${alpha.toFixed(2)})`;
+    }
+
+    themeBtn.addEventListener('click', () => {
+      const next = htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      htmlEl.setAttribute('data-theme', next);
+      themeBtn.textContent = next === 'dark' ? '🌙' : '☀️';
+      updateDrawerGlass();
+    });
+
+    /* ========================================================================
+       2. 主窗口交互：Tab 切换 / 侧边栏折叠 / 流程图连线选中
+       ======================================================================== */
+    const STATUS_MAP = {
+      swift: ['UTF-8 · LF · Swift · 4 空格', '行 14, 列 28 · 已修改'],
+      flow:  ['.tfflow · 节点 5 · 连线 4', '画布 100% · 自动避障路由'],
+      md:    ['UTF-8 · LF · Markdown · 2 空格', '行 6, 列 42 · 已保存']
+    };
+
+    function switchEditorTab(key) {
+      document.querySelectorAll('.tf-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === key));
+      document.querySelectorAll('.tf-pane').forEach(p => p.classList.remove('active'));
+      document.getElementById('pane-' + key).classList.add('active');
+      document.querySelectorAll('.tree-item[data-file]').forEach(i => i.classList.toggle('active', i.dataset.file === key));
+      document.getElementById('status-left').textContent = STATUS_MAP[key][0];
+      document.getElementById('status-right').textContent = STATUS_MAP[key][1];
+    }
+
+    function toggleSidebar() {
+      document.getElementById('tf-sidebar').classList.toggle('hidden');
+    }
+
+    function toggleFolder(groupId, rowEl, solidColor) {
+      const grp = document.getElementById(groupId);
+      const isCollapsed = grp.classList.toggle('collapsed');
+      rowEl.querySelector('.tree-chevron').textContent = isCollapsed ? '▸' : '▾';
+      const svg = rowEl.querySelector('.folder-svg');
+      svg.setAttribute('fill', isCollapsed ? 'none' : solidColor);
+      svg.setAttribute('stroke', isCollapsed ? '#858D9C' : solidColor);
+    }
+
+    const EDGE_ORIG = {
+      'edge-1': ['var(--edge-default)', 'url(#m-def)'],
+      'edge-2': ['var(--edge-default)', 'url(#m-def)'],
+      'edge-3': ['#4ADE80', 'url(#m-green)'],
+      'edge-4': ['#F87171', 'url(#m-red)']
+    };
+
+    function selectEdge(id, x1, y1, x2, y2) {
+      Object.keys(EDGE_ORIG).forEach(k => {
+        const el = document.getElementById(k);
+        el.setAttribute('stroke', EDGE_ORIG[k][0]);
+        el.setAttribute('stroke-width', '2');
+        el.setAttribute('marker-end', EDGE_ORIG[k][1]);
+      });
+      const target = document.getElementById(id);
+      target.setAttribute('stroke', '#3B82F6');
+      target.setAttribute('stroke-width', '2.6');
+      target.setAttribute('marker-end', 'url(#m-blue)');
+      const handles = document.getElementById('edge-handles');
+      handles.style.display = 'block';
+      document.getElementById('eh-start').setAttribute('cx', x1);
+      document.getElementById('eh-start').setAttribute('cy', y1);
+      document.getElementById('eh-end').setAttribute('cx', x2);
+      document.getElementById('eh-end').setAttribute('cy', y2);
+    }
+
+    /* ========================================================================
+       3. 剪贴板 HUDCard + ClipTagFilterPopover 真实筛选逻辑
+       ======================================================================== */
+    const HUD_TAGS = [
+      { id: 'ip', name: 'ip', color: '#3B82F6', count: 3 },
+      { id: 'password', name: 'password', color: '#3B82F6', count: 2 },
+      { id: 'ffmpeg', name: 'FFmpeg命令', color: '#3B82F6', count: 1 },
+      { id: 'linux', name: 'Linux运维', color: '#3B82F6', count: 1 },
+      { id: 'sql', name: 'UsefulSQL', color: '#EF4444', count: 1 },
+      { id: 'account', name: 'account', color: '#3B82F6', count: 1 }
+    ];
+
+    const HUD_APPS = [
+      { id: 'idea', name: 'IntelliJ IDEA', short: 'IJ', color: '#3B82F6', bg: 'linear-gradient(135deg,#0f172a,#2563eb)' },
+      { id: 'edge', name: 'Microsoft Edge', short: 'Ed', color: '#0EA5E9', bg: 'linear-gradient(135deg,#0284c7,#10b981)' },
+      { id: 'term', name: '终端', short: '>_', color: '#64748B', bg: 'linear-gradient(135deg,#1e293b,#475569)' },
+      { id: 'wechat', name: '微信', short: '微', color: '#22C55E', bg: 'linear-gradient(135deg,#16a34a,#22c55e)' },
+      { id: 'apifox', name: 'Apifox', short: 'Af', color: '#EC4899', bg: 'linear-gradient(135deg,#db2777,#f43f5e)' },
+      { id: 'chrome', name: 'Chrome', short: 'Ch', color: '#F59E0B', bg: 'linear-gradient(135deg,#ea580c,#eab308)' }
+    ];
+
+    const HUD_CLIPS = [
+      {
+        app: 'term', time: '刚刚 · ⌘1', type: 'code', tags: ['ffmpeg', 'linux'], lineage: 2,
+        text: 'ffmpeg -rtsp_transport tcp -i rtsp://10.24.108.42/live -c copy out.mp4'
+      },
+      {
+        app: 'idea', time: '3 分钟前 · ⌘2', type: 'code', tags: ['sql'], lineage: 3,
+        text: 'PRAGMA wal_checkpoint(TRUNCATE);\nSELECT count(*) FROM Clipboard_Items;'
+      },
+      {
+        app: 'edge', time: '9 分钟前 · ⌘3', type: 'color', tags: ['ip'], lineage: 1,
+        colorHex: '#3B82F6', text: 'TraceFlow Active Blue Token · rgba(59, 130, 246, 1)'
+      },
+      {
+        app: 'apifox', time: '14 分钟前 · ⌘4', type: 'code', tags: ['ip', 'account'], lineage: 0,
+        text: 'POST https://192.168.1.100:8443/api/v2/stream/token'
+      },
+      {
+        app: 'wechat', time: '22 分钟前 · ⌘5', type: 'text', tags: ['password'], lineage: 0,
+        text: '测试环境 Redis 密码已轮换，请使用新凭据连接 10.24.108.15:6379。'
+      },
+      {
+        app: 'chrome', time: '35 分钟前 · ⌘6', type: 'text', tags: ['ip', 'password'], lineage: 1,
+        text: 'https://developer.apple.com/documentation/appkit/nsvisualeffectview'
+      }
+    ];
+
+    const activeTags = new Set();
+    const activeApps = new Set();
+    let hudQuery = '';
+
+    function renderPopover() {
+      document.getElementById('popover-flow-tags').innerHTML = HUD_TAGS.map(t => `
+        <button class="pop-tag-chip ${activeTags.has(t.id) ? 'selected' : ''}" onclick="toggleHudTag('${t.id}')">
+          <span class="pop-tag-dot" style="background:${t.color}"></span>
+          <span>${t.name}</span>
+          <span class="pop-tag-cnt">${t.count}</span>
+        </button>
+      `).join('');
+
+      document.getElementById('popover-app-grid').innerHTML = HUD_APPS.map(a => `
+        <button class="pop-app-cell ${activeApps.has(a.id) ? 'selected' : ''}" title="${a.name}" onclick="toggleHudApp('${a.id}')">
+          <div class="pop-app-icon" style="background:${a.bg}">${a.short}</div>
+          <span class="pop-app-check">✓</span>
+          <span class="pop-app-name">${a.name}</span>
+        </button>
+      `).join('');
+
+      const totalSel = activeTags.size + activeApps.size;
+      const trig = document.getElementById('tag-filter-trigger');
+      trig.classList.toggle('has-filter', totalSel > 0);
+      document.getElementById('tag-btn-label').textContent = totalSel > 0 ? `标签 (${totalSel})` : '标签';
+    }
+
+    function renderHudCards() {
+      const q = hudQuery.trim().toLowerCase();
+      const list = HUD_CLIPS.filter(c => {
+        const appObj = HUD_APPS.find(a => a.id === c.app);
+        const okTag = activeTags.size === 0 || c.tags.some(t => activeTags.has(t));
+        const okApp = activeApps.size === 0 || activeApps.has(c.app);
+        const okQ = !q || c.text.toLowerCase().includes(q) || appObj.name.toLowerCase().includes(q);
+        return okTag && okApp && okQ;
+      });
+
+      document.getElementById('hud-count').textContent = `匹配 ${list.length} / 12,480 条`;
+      const box = document.getElementById('hud-cards');
+
+      if (!list.length) {
+        box.innerHTML = `<div style="width:100%;text-align:center;padding:64px 0;font-size:13px;color:var(--hud-muted);">没有匹配的剪贴板记录</div>`;
+        return;
+      }
+
+      box.innerHTML = list.map(c => {
+        const app = HUD_APPS.find(a => a.id === c.app);
+        let bodyHtml = '';
+        if (c.type === 'code') {
+          bodyHtml = `<div class="hud-code-box">${escapeHtml(c.text)}</div>`;
+        } else if (c.type === 'color') {
+          bodyHtml = `
+            <div class="hud-color-swatch">
+              <div class="swatch-box" style="background:${c.colorHex}"></div>
+              <div>
+                <div style="font-family:var(--font-mono);font-weight:600;color:var(--hud-title);">${c.colorHex}</div>
+                <div style="font-size:11px;color:var(--hud-muted);">${c.text}</div>
+              </div>
+            </div>`;
+        } else {
+          bodyHtml = `<div style="color:var(--hud-title);">${escapeHtml(c.text)}</div>`;
+        }
+
+        const tagPills = c.tags.map(tid => {
+          const t = HUD_TAGS.find(x => x.id === tid);
+          return `<span class="hud-tag-pill"><span class="pop-tag-dot" style="background:${t.color}"></span>${t.name}</span>`;
+        }).join('');
+
+        return `
+          <div class="hud-card" onclick="showToast('已粘贴来自 ${app.name} 的记录')">
+            <div class="hud-card-glow" style="background:${app.color}"></div>
+            <div class="hud-card-header">
+              <div class="hud-app-squircle" style="background:${app.bg}">${app.short}</div>
+              <div class="hud-meta">
+                <div class="hud-app-name">${app.name}</div>
+                <div class="hud-time">${c.time}</div>
+              </div>
+            </div>
+            <div class="hud-card-body">${bodyHtml}</div>
+            <div class="hud-card-footer">
+              <div class="hud-tags-row">
+                ${tagPills}
+                <button class="hud-add-tag" title="添加标签" onclick="event.stopPropagation();showToast('打开卡片标签管理气泡')">+</button>
+              </div>
+              ${c.lineage > 0 ? `<span class="hud-lineage-pill">血缘 ${c.lineage}</span>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function toggleFilterPopover(e) {
+      e.stopPropagation();
+      document.getElementById('filter-popover').classList.toggle('open');
+    }
+
+    function toggleHudTag(id) {
+      if (activeTags.has(id)) activeTags.delete(id); else activeTags.add(id);
+      renderPopover(); renderHudCards();
+    }
+
+    function toggleHudApp(id) {
+      if (activeApps.has(id)) activeApps.delete(id); else activeApps.add(id);
+      renderPopover(); renderHudCards();
+    }
+
+    function clearAllHudFilters() {
+      activeTags.clear(); activeApps.clear(); hudQuery = '';
+      document.getElementById('hud-search').value = '';
+      renderPopover(); renderHudCards();
+    }
+
+    function toggleShowAppNames() {
+      const sw = document.getElementById('show-app-names-switch');
+      const on = sw.classList.toggle('on');
+      sw.setAttribute('aria-checked', String(on));
+      document.getElementById('popover-app-grid').classList.toggle('show-names', on);
+    }
+
+    function setHudLayout(mode) {
+      const box = document.getElementById('hud-cards');
+      box.classList.toggle('vertical', mode === 'vertical');
+      document.getElementById('seg-h').classList.toggle('active', mode === 'horizontal');
+      document.getElementById('seg-v').classList.toggle('active', mode === 'vertical');
+    }
+
+    document.getElementById('hud-search').addEventListener('input', e => {
+      hudQuery = e.target.value;
+      renderHudCards();
+    });
+    document.getElementById('bg-opacity-slider').addEventListener('input', updateDrawerGlass);
+    document.addEventListener('click', () => document.getElementById('filter-popover').classList.remove('open'));
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    // 初始化
+    renderPopover();
+    renderHudCards();
+    updateDrawerGlass();
+  </script>
+</body>
+</html>
