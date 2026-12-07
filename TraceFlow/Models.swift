@@ -125,7 +125,7 @@ struct ClipItem: Identifiable, Hashable {
     }
 
     var searchable: String {
-        [plain, sourceName, sourceBundleID, sourceURL ?? "", userTags.joined(separator: " ")]
+        [plain, primaryPath ?? "", sourceName, sourceBundleID, sourceURL ?? "", userTags.joined(separator: " ")]
             .joined(separator: " ").lowercased()
     }
 }
@@ -332,6 +332,7 @@ enum SettingsKey {
     static let wakeHotkey = "tf.wakeHotkey"
     static let quickPasteHotkey = "tf.quickPasteHotkey"
     static let launchAtLogin = "tf.launchAtLogin"
+    static let launchAtLoginSilently = "tf.launchAtLoginSilently"
     static let showMenuBarIcon = "tf.showMenuBarIcon"
     static let appThemeMode = "tf.app.themeMode"
     static let panelAppearance = "tf.panel.appearance"

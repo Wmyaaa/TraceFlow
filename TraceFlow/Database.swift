@@ -92,6 +92,41 @@ final class Database {
         rawExec("PRAGMA journal_mode = WAL;")
         rawExec("PRAGMA foreign_keys = ON;")
         rawExec("PRAGMA synchronous = NORMAL;")
+        rawExec("PRAGMA case_sensitive_like = OFF;")
+        registerSearchFunctions()
+    }
+
+    /// 注册全 Unicode 不区分大小写的子串匹配函数 tf_contains_ci(haystack, needle)
+    /// 避免 SQLite 默认 LIKE 仅支持 ASCII 大小写折叠以及 % / _ 通配符误匹配的问题
+    private func registerSearchFunctions() {
+        guard let h = handle else { return }
+        sqlite3_create_function_v2(
+            h,
+            "tf_contains_ci",
+            2,
+            SQLITE_UTF8 | SQLITE_DETERMINISTIC,
+            nil,
+            { ctx, argc, argv in
+                guard argc == 2,
+                      let args = argv,
+                      let hPtr = sqlite3_value_text(args[0]),
+                      let nPtr = sqlite3_value_text(args[1]) else {
+                    sqlite3_result_int(ctx, 0)
+                    return
+                }
+                let haystack = String(cString: hPtr)
+                let needle = String(cString: nPtr)
+                if needle.isEmpty {
+                    sqlite3_result_int(ctx, 1)
+                    return
+                }
+                let matched = haystack.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                sqlite3_result_int(ctx, matched ? 1 : 0)
+            },
+            nil,
+            nil,
+            nil
+        )
     }
 
     private func createSchema() {
@@ -402,19 +437,19 @@ final class Database {
             var values: [Any?] = []
 
             if !trimmed.isEmpty {
-                let pattern = "%\(trimmed)%"
                 clauses.append("""
-                    (plain LIKE ? COLLATE NOCASE
-                     OR source_name LIKE ? COLLATE NOCASE
-                     OR source_bundle_id LIKE ? COLLATE NOCASE
-                     OR COALESCE(source_url, '') LIKE ? COLLATE NOCASE
+                    (tf_contains_ci(plain, ?) = 1
+                     OR tf_contains_ci(COALESCE(primary_path, ''), ?) = 1
+                     OR tf_contains_ci(source_name, ?) = 1
+                     OR tf_contains_ci(source_bundle_id, ?) = 1
+                     OR tf_contains_ci(COALESCE(source_url, ''), ?) = 1
                      OR EXISTS (
                          SELECT 1 FROM Item_Tags it
                          WHERE it.item_id = Clipboard_Items.id
-                           AND it.tag_name LIKE ? COLLATE NOCASE
+                           AND tf_contains_ci(it.tag_name, ?) = 1
                      ))
                     """)
-                values.append(contentsOf: [pattern, pattern, pattern, pattern, pattern])
+                values.append(contentsOf: [trimmed, trimmed, trimmed, trimmed, trimmed, trimmed])
             }
 
             if !tags.isEmpty {

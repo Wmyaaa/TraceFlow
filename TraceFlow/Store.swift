@@ -111,10 +111,27 @@ final class Store: ObservableObject {
             HotkeyManager.shared.start()
         }
     }
+    private var isSyncingLaunchAtLogin = false
+    @Published var launchAtLoginStatus: LaunchAtLoginStatus = .disabled
+    @Published var launchAtLoginError: String? = nil
     @Published var launchAtLogin: Bool {
         didSet {
-            UserDefaults.standard.set(launchAtLogin, forKey: SettingsKey.launchAtLogin)
-            LaunchAtLogin.setEnabled(launchAtLogin)
+            guard !isSyncingLaunchAtLogin else { return }
+            let result = LaunchAtLogin.setEnabled(launchAtLogin)
+            launchAtLoginStatus = result.status
+            launchAtLoginError = result.errorMessage
+            let actualEnabled = (result.status == .enabled || result.status == .requiresApproval)
+            UserDefaults.standard.set(actualEnabled, forKey: SettingsKey.launchAtLogin)
+            if actualEnabled != launchAtLogin {
+                isSyncingLaunchAtLogin = true
+                launchAtLogin = actualEnabled
+                isSyncingLaunchAtLogin = false
+            }
+        }
+    }
+    @Published var launchAtLoginSilently: Bool {
+        didSet {
+            UserDefaults.standard.set(launchAtLoginSilently, forKey: SettingsKey.launchAtLoginSilently)
         }
     }
     @Published var enableDiagnosticsLog: Bool {
@@ -179,7 +196,10 @@ final class Store: ObservableObject {
         storageDuration = StorageDuration(rawValue: defaults.string(forKey: SettingsKey.storageDuration) ?? "") ?? .days30
         wakeHotkey = HotKey.decode(defaults.string(forKey: SettingsKey.wakeHotkey)) ?? .defaultWake
         quickPasteHotkey = HotKey.decode(defaults.string(forKey: SettingsKey.quickPasteHotkey)) ?? .defaultQuickPaste
-        launchAtLogin = defaults.object(forKey: SettingsKey.launchAtLogin) as? Bool ?? false
+        let realLoginStatus = LaunchAtLogin.currentStatus
+        launchAtLoginStatus = realLoginStatus
+        launchAtLogin = (realLoginStatus == .enabled || realLoginStatus == .requiresApproval)
+        launchAtLoginSilently = defaults.object(forKey: SettingsKey.launchAtLoginSilently) as? Bool ?? true
         enableDiagnosticsLog = defaults.object(forKey: SettingsKey.enableDiagnosticsLog) as? Bool ?? true
         showMenuBarIcon = defaults.object(forKey: SettingsKey.showMenuBarIcon) as? Bool ?? true
         let initialTheme = AppThemeMode(rawValue: defaults.string(forKey: SettingsKey.appThemeMode) ?? "") ?? .dark
@@ -270,6 +290,20 @@ final class Store: ObservableObject {
                 tfLog("loadMoreClips END: +\(self.clips.count - beforeCount) rows (loaded=\(self.clips.count)/\(total)) in \(ms)ms", category: "CLIP-PAGE")
             }
         }
+    }
+
+    /// 与 macOS 系统登录项状态同步（当用户在系统设置中手动开关登录项后实时刷新）
+    func syncLaunchAtLoginStatus() {
+        let status = LaunchAtLogin.currentStatus
+        launchAtLoginStatus = status
+        let actualEnabled = (status == .enabled || status == .requiresApproval)
+        if launchAtLogin != actualEnabled {
+            isSyncingLaunchAtLogin = true
+            launchAtLogin = actualEnabled
+            isSyncingLaunchAtLogin = false
+            UserDefaults.standard.set(actualEnabled, forKey: SettingsKey.launchAtLogin)
+        }
+        if actualEnabled { launchAtLoginError = nil }
     }
 
     func logDiagnosticsSnapshot() {

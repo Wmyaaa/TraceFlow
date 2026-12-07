@@ -1070,6 +1070,17 @@ struct GeneralSettingsView: View {
     @EnvironmentObject var store: Store
     @State private var trusted = Permissions.isTrusted
 
+    private var launchAtLoginHelperText: String {
+        switch store.launchAtLoginStatus {
+        case .enabled:
+            return "已启用：登录 macOS 时将自动启动 TraceFlow 并持续记录剪贴板历史。"
+        case .requiresApproval:
+            return "等待系统授权：请在系统设置登录项中允许 TraceFlow。"
+        case .disabled:
+            return "开启后登录 macOS 时自动启动 TraceFlow（兼容 macOS 12 及以上系统）。"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             TFSection(title: "外观与主题") {
@@ -1094,8 +1105,43 @@ struct GeneralSettingsView: View {
             }
 
             TFSection(title: "启动与运行") {
-                TFRow(label: "开机自动启动") {
+                TFRow(
+                    label: "开机自动启动",
+                    helper: launchAtLoginHelperText
+                ) {
                     TFSwitch(isOn: $store.launchAtLogin)
+                }
+                if store.launchAtLoginStatus == .requiresApproval {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                            .font(.system(size: 12))
+                        Text("需在「系统设置 › 通用 › 登录项」中允许 TraceFlow 后台运行")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(TFTheme.secondary)
+                        Spacer()
+                        TFButton(title: "打开登录项设置") {
+                            LaunchAtLogin.openSystemLoginItemsSettings()
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+                }
+                if let err = store.launchAtLoginError, !err.isEmpty {
+                    Text(err)
+                        .font(.system(size: 11.5))
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 10)
+                }
+                if store.launchAtLogin {
+                    TFRowDivider()
+                    TFRow(
+                        label: "开机自启时静默后台运行",
+                        helper: "开启后登录系统时不弹出主窗口，仅在菜单栏驻留并监听剪贴板；点击菜单栏或 Dock 图标可随时打开。"
+                    ) {
+                        TFSwitch(isOn: $store.launchAtLoginSilently)
+                    }
                 }
                 TFRowDivider()
                 TFRow(label: "在菜单栏显示图标") {
@@ -1124,12 +1170,12 @@ struct GeneralSettingsView: View {
                         .padding(.top, 12)
                     }
                     HStack(spacing: 8) {
-                        TFButton(title: "打开辅助功能设置") { Permissions.openAccessibilitySettings() }
+                        TFButton(title: "打开辅助功能设置") { Permissions.openAccessibilitySettings(showDragGuide: true) }
                         TFButton(title: "请求授权") { Permissions.requestPrompt() }
                         TFButton(title: "测试悬浮面板") { FloatingPanelController.shared.toggle() }
                     }
                     .padding(.horizontal, 16)
-                    Text("全局热键、失焦自动隐藏、跨应用 Cmd+V 注入均需要辅助功能权限；不授权时主窗口的剪贴板记录与编辑器仍可正常使用。")
+                    Text("点击「打开辅助功能设置」时会自动弹出置顶拖拽引导浮窗，可直接把 TraceFlow 图标拖入系统设置列表完成授权；不授权时主窗口仍可正常使用。")
                         .font(.system(size: 11))
                         .foregroundColor(TFTheme.secondary)
                         .lineSpacing(1.6)
@@ -1185,6 +1231,13 @@ struct GeneralSettingsView: View {
                         .foregroundColor(TFTheme.secondary)
                 }
             }
+        }
+        .onAppear {
+            trusted = Permissions.isTrusted
+            store.syncLaunchAtLoginStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Permissions.didChangeNotification)) { _ in
+            trusted = Permissions.isTrusted
         }
     }
 }

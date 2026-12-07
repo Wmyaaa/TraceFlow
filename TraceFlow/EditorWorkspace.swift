@@ -303,15 +303,15 @@ struct EditorWorkspace: View {
             .frame(maxWidth: CGFloat(max(1, tabs.sessions.count)) * tabMaxWidth)
             .frame(height: 40)
 
-            // 窗口拖动绑定在标签与右侧操作区之间的空白处
-            WindowDragArea()
-                .frame(minWidth: 16, maxWidth: .infinity, maxHeight: .infinity)
-
-            // 「+」固定停靠在右侧操作区左侧，不随标签数量增减而左右移动
+            // 「+」紧跟在最后一个标签页右侧，高度与行内垂直位置保持不变
             TabPlusButton { tabs.openNewUntitled() }
                 .fixedSize()
                 .layoutPriority(2)
-                .padding(.trailing, 8)
+                .padding(.leading, 6)
+
+            // 窗口拖动绑定在「+」按钮与右侧操作区之间的空白处
+            WindowDragArea()
+                .frame(minWidth: 16, maxWidth: .infinity, maxHeight: .infinity)
 
             HStack(spacing: 12) {
                 if tabs.active?.isDiagram != true {

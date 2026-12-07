@@ -103,36 +103,127 @@ struct TraceFlowApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private static let openFilesNotificationName = Notification.Name("com.traceflow.app.openFiles")
+    private var isDuplicateInstance = false
+    private var distributedObserver: NSObjectProtocol?
+
     /// 显式声明支持 secure coding 的 state restoration，避免 macOS 12 的 NSPersistentUI 崩溃
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
         true
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        if let existing = findExistingInstance() {
+            isDuplicateInstance = true
+            // 先把已收到的待打开文件转发给正在运行的主实例
+            forwardToExistingInstance(existing, urls: AppServices.pendingOpenFiles)
+            AppServices.pendingOpenFiles.removeAll()
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 单实例兜底：即使本机存在不同路径的 TraceFlow.app（如 /Applications 与 Xcode DerivedData），
+        // 也不允许同时运行两个实例，直接把待打开文件转发给主实例后退出当前重复进程。
+        if isDuplicateInstance, let existing = findExistingInstance() {
+            forwardToExistingInstance(existing, urls: AppServices.pendingOpenFiles)
+            AppServices.pendingOpenFiles.removeAll()
+            DispatchQueue.main.async {
+                NSApp.terminate(nil)
+            }
+            return
+        }
+
+        // 监听来自重复实例转发的文件打开请求
+        distributedObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Self.openFilesNotificationName,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let paths = note.userInfo?["paths"] as? [String] ?? []
+            let urls = paths.map { URL(fileURLWithPath: $0) }
+            if urls.isEmpty {
+                NSApp.activate(ignoringOtherApps: true)
+                MainWindowManager.shared.show()
+            } else {
+                self?.openIncomingURLs(urls)
+            }
+        }
+
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
-        // 启动早期暂存的文件此时可以打开了
+        let launchedAtLogin = LaunchAtLogin.isLaunchedAtLogin()
+        let launchSilently = UserDefaults.standard.object(forKey: SettingsKey.launchAtLoginSilently) as? Bool ?? true
+        let hasPendingFiles = !AppServices.pendingOpenFiles.isEmpty
+
+        if launchedAtLogin && launchSilently && !hasPendingFiles {
+            // 开机自启且开启静默启动：仅后台驻留，保持剪贴板监听与菜单栏图标，不弹出主窗口
+            tfLog("开机自启静默启动：主窗口保持后台隐藏", category: "SYS")
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+            // 立即创建并展示自定义无标题栏主窗口
+            MainWindowManager.shared.show()
+        }
+
+        // 启动早期暂存的文件此时打开（放在主窗口创建之后，确保标签页与编辑视图立即可见）
         flushPendingOpenFiles()
-        // 立即创建并展示自定义无标题栏主窗口
-        MainWindowManager.shared.show()
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             // 全局热键监听必须在启动完全完成之后注册
             HotkeyManager.shared.start()
         }
-        // 状态栏图标按用户偏好显示
-        let showIcon = UserDefaults.standard.object(forKey: SettingsKey.showMenuBarIcon) as? Bool ?? true
+        // 状态栏图标按用户偏好显示（静默开机自启时保证菜单栏图标可见以便随时唤起）
+        let showIcon = (launchedAtLogin && launchSilently)
+            ? true
+            : (UserDefaults.standard.object(forKey: SettingsKey.showMenuBarIcon) as? Bool ?? true)
         StatusBarController.shared.apply(showIcon)
     }
 
-    /// 系统「打开方式 / 双击文件」：用 TraceFlow 打开文件到编辑器
+    /// 现代 macOS / SwiftUI 生命周期下「右键打开方式 / 双击文件 / 拖到 Dock」的主回调
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let fileURLs = urls.filter { $0.isFileURL }
+        guard !fileURLs.isEmpty else { return }
+        if isDuplicateInstance, let existing = findExistingInstance() {
+            forwardToExistingInstance(existing, urls: fileURLs)
+            return
+        }
+        openIncomingURLs(fileURLs)
+    }
+
+    /// 兼容旧版回调：单文件打开
+    func application(_ sender: NSApplication, openFile filename: String) -> Bool {
+        let url = URL(fileURLWithPath: filename)
+        if isDuplicateInstance, let existing = findExistingInstance() {
+            forwardToExistingInstance(existing, urls: [url])
+            return true
+        }
+        openIncomingURLs([url])
+        return true
+    }
+
+    /// 兼容旧版回调：多文件打开
     func application(_ application: NSApplication, openFiles filenames: [String]) {
         let urls = filenames.map { URL(fileURLWithPath: $0) }
-        if let tabs = AppServices.tabs {
-            for url in urls { tabs.open(url: url) }
-        } else {
-            AppServices.pendingOpenFiles.append(contentsOf: urls)
+        if isDuplicateInstance, let existing = findExistingInstance() {
+            forwardToExistingInstance(existing, urls: urls)
+            application.reply(toOpenOrPrint: .success)
+            return
         }
+        openIncomingURLs(urls)
         application.reply(toOpenOrPrint: .success)
+    }
+
+    private func openIncomingURLs(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        DispatchQueue.main.async {
+            if let tabs = AppServices.tabs {
+                NSApp.activate(ignoringOtherApps: true)
+                MainWindowManager.shared.show()
+                for url in urls {
+                    tabs.open(url: url)
+                }
+            } else {
+                AppServices.pendingOpenFiles.append(contentsOf: urls)
+            }
+        }
     }
 
     private func flushPendingOpenFiles() {
@@ -140,6 +231,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let urls = AppServices.pendingOpenFiles
         AppServices.pendingOpenFiles.removeAll()
         for url in urls { tabs.open(url: url) }
+    }
+
+    private func findExistingInstance() -> NSRunningApplication? {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return nil }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .first { $0 != NSRunningApplication.current && !$0.isTerminated }
+    }
+
+    private func forwardToExistingInstance(_ existing: NSRunningApplication, urls: [URL]) {
+        let paths = urls.map(\.path)
+        DistributedNotificationCenter.default().postNotificationName(
+            Self.openFilesNotificationName,
+            object: nil,
+            userInfo: ["paths": paths],
+            deliverImmediately: true
+        )
+        existing.activate(options: [.activateIgnoringOtherApps])
     }
 
     /// 关闭主窗口后继续后台驻留，保持剪贴板监听
@@ -209,30 +317,151 @@ private enum AppServices {
     static var pendingOpenFiles: [URL] = []
 }
 
-// MARK: - 开机自启
+// MARK: - 开机自启（macOS 13+ SMAppService + macOS 12 / 本地签名降级 LaunchAgent 双引擎）
 
-/// 供后续设置开关接入
+enum LaunchAtLoginStatus: Equatable {
+    case enabled
+    case requiresApproval
+    case disabled
+}
+
+struct LaunchAtLoginResult {
+    let status: LaunchAtLoginStatus
+    let errorMessage: String?
+    let usedLaunchAgent: Bool
+}
+
 enum LaunchAtLogin {
-    static var isEnabled: Bool {
-        if #available(macOS 13.0, *) {
-            return SMAppService.mainApp.status == .enabled
+    static let launchArgument = "--launched-at-login"
+
+    private static var agentLabel: String {
+        let bid = Bundle.main.bundleIdentifier ?? "com.traceflow.app"
+        return "\(bid).launchatlogin"
+    }
+
+    private static var agentPlistURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+            .appendingPathComponent("\(agentLabel).plist")
+    }
+
+    private static var hasLaunchAgentPlist: Bool {
+        FileManager.default.fileExists(atPath: agentPlistURL.path)
+    }
+
+    /// 判断本次进程是否由系统开机登录项启动
+    static func isLaunchedAtLogin() -> Bool {
+        if CommandLine.arguments.contains(launchArgument) {
+            return true
+        }
+        if let event = NSAppleEventManager.shared().currentAppleEvent,
+           event.eventID == kAEOpenApplication,
+           let prop = event.paramDescriptor(forKeyword: keyAEPropData),
+           prop.enumCodeValue == keyAELaunchedAsLogInItem {
+            return true
         }
         return false
     }
 
-    static func setEnabled(_ enabled: Bool) {
+    static var currentStatus: LaunchAtLoginStatus {
         if #available(macOS 13.0, *) {
-            do {
-                if enabled {
+            switch SMAppService.mainApp.status {
+            case .enabled:
+                return .enabled
+            case .requiresApproval:
+                return .requiresApproval
+            default:
+                return hasLaunchAgentPlist ? .enabled : .disabled
+            }
+        }
+        return hasLaunchAgentPlist ? .enabled : .disabled
+    }
+
+    static var isEnabled: Bool {
+        currentStatus == .enabled || currentStatus == .requiresApproval
+    }
+
+    @discardableResult
+    static func setEnabled(_ enabled: Bool) -> LaunchAtLoginResult {
+        if enabled {
+            if #available(macOS 13.0, *) {
+                do {
                     try SMAppService.mainApp.register()
-                } else {
-                    try SMAppService.mainApp.unregister()
+                    let status = SMAppService.mainApp.status
+                    if status == .enabled || status == .requiresApproval {
+                        removeLaunchAgentPlist()
+                        tfLog("开机自启已通过 SMAppService 注册，状态: \(status)", category: "SYS")
+                        return LaunchAtLoginResult(
+                            status: status == .enabled ? .enabled : .requiresApproval,
+                            errorMessage: nil,
+                            usedLaunchAgent: false
+                        )
+                    }
+                } catch {
+                    tfLog("SMAppService 注册失败，自动降级为 LaunchAgent: \(error)", category: "SYS")
                 }
+            }
+            // macOS 12 或本地开发签名导致 SMAppService 不可用时，写入用户级 LaunchAgent
+            do {
+                try writeLaunchAgentPlist()
+                tfLog("开机自启已通过 LaunchAgent 写入: \(agentPlistURL.path)", category: "SYS")
+                return LaunchAtLoginResult(status: .enabled, errorMessage: nil, usedLaunchAgent: true)
             } catch {
-                tfLog("launch at login error: \(error)")
+                tfLog("写入 LaunchAgent 失败: \(error)", category: "SYS")
+                return LaunchAtLoginResult(
+                    status: currentStatus,
+                    errorMessage: "启用开机自启失败：\(error.localizedDescription)",
+                    usedLaunchAgent: true
+                )
             }
         } else {
-            tfLog("launch at login 需要 macOS 13+")
+            var lastError: Error? = nil
+            if #available(macOS 13.0, *) {
+                let st = SMAppService.mainApp.status
+                if st == .enabled || st == .requiresApproval {
+                    do {
+                        try SMAppService.mainApp.unregister()
+                    } catch {
+                        lastError = error
+                        tfLog("SMAppService 注销失败: \(error)", category: "SYS")
+                    }
+                }
+            }
+            removeLaunchAgentPlist()
+            let now = currentStatus
+            let msg = (now != .disabled && lastError != nil)
+                ? "禁用开机自启失败：\(lastError!.localizedDescription)"
+                : nil
+            return LaunchAtLoginResult(status: now, errorMessage: msg, usedLaunchAgent: false)
+        }
+    }
+
+    static func openSystemLoginItemsSettings() {
+        if #available(macOS 13.0, *) {
+            SMAppService.openSystemSettingsLoginItems()
+        } else if let url = URL(string: "x-apple.systempreferences:com.apple.preference.users") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private static func writeLaunchAgentPlist() throws {
+        let dir = agentPlistURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let bundlePath = Bundle.main.bundlePath
+        let plist: [String: Any] = [
+            "Label": agentLabel,
+            "ProgramArguments": ["/usr/bin/open", "-a", bundlePath, "--args", launchArgument],
+            "RunAtLoad": true,
+            "KeepAlive": false,
+            "ProcessType": "Interactive"
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        try data.write(to: agentPlistURL, options: .atomic)
+    }
+
+    private static func removeLaunchAgentPlist() {
+        if FileManager.default.fileExists(atPath: agentPlistURL.path) {
+            try? FileManager.default.removeItem(at: agentPlistURL)
         }
     }
 }
