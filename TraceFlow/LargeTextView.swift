@@ -137,6 +137,12 @@ struct LargeTextView: NSViewRepresentable {
         canvas.syncProgrammaticScrollIfNeeded()
         canvas.ensureCaretVisibleIfChanged()
 
+        // 打开 Markdown 预览瞬间，立即同步一次当前操作行在编辑器中的视口高度
+        if session.showPreview && !context.coordinator.lastPreviewVisible {
+            canvas.emitCaretPreviewSync()
+        }
+        context.coordinator.lastPreviewVisible = session.showPreview
+
         // 仅在视觉状态真正发生变化时重绘当前视口，避免拖动 Minimap 或无关状态更新导致重复绘制
         let visualSignature = "\(session.id)|\(session.revision)|\(session.contentRevision)|\(fontSize)|\(store.wordWrap)|\(store.showLineNumbers)|\(store.showInvisibles)|\(store.enableSyntaxHighlight)|\(store.editorColorScheme.rawValue)|\(store.appThemeMode.rawValue)"
         if visualSignature != context.coordinator.lastVisualSignature {
@@ -149,6 +155,7 @@ struct LargeTextView: NSViewRepresentable {
         weak var canvas: TextCanvasView?
         var lastSessionID: String = ""
         var lastVisualSignature: String = ""
+        var lastPreviewVisible: Bool = false
     }
 }
 
@@ -748,6 +755,35 @@ final class TextCanvasView: NSView {
         }
     }
 
+    /// 通知右侧 Markdown 预览将当前操作行（光标行）对齐到与编辑器相同的视口高度
+    func emitCaretPreviewSync() {
+        guard let session = session,
+              session.showPreview,
+              (store?.markdownPreviewSync ?? true),
+              let caret = session.cursors.first else { return }
+        let (subLine, _) = subLineAndX(for: caret)
+        if let y = viewY(forDocLine: caret.line, subLine: subLine),
+           y >= -safeLineHeight && y <= bounds.height + safeLineHeight {
+            session.emitPreviewSync(docLine: caret.line, viewportY: max(0, y))
+        } else {
+            let fallbackY = bounds.height > 80 ? (bounds.height * 0.30) : 0
+            session.emitPreviewSync(docLine: caret.line, viewportY: fallbackY)
+        }
+    }
+
+    /// 滚动编辑器（滚轮 / 触控板 / Minimap）时，将顶部可见行或底端行对齐到右侧 Markdown 预览
+    func emitScrollPreviewSync(hitBottom: Bool) {
+        guard let session = session,
+              session.showPreview,
+              (store?.markdownPreviewSync ?? true) else { return }
+        if hitBottom && (topDocLine > 0 || topSubLine > 0 || topSubPixelOffset > 0.5) {
+            let targetY = max(0, bounds.height - bottomScrollPadding - safeLineHeight)
+            session.emitPreviewSync(docLine: max(0, totalDocLines - 1), viewportY: targetY)
+        } else {
+            session.emitPreviewSync(docLine: topDocLine, viewportY: max(0, -topSubPixelOffset))
+        }
+    }
+
     // MARK: - 生命周期与呼吸光标
 
     override func viewDidMoveToWindow() {
@@ -845,6 +881,7 @@ final class TextCanvasView: NSView {
         _ = clampTopAnchorToBottom()
         updateHorizontalScroller()
         setNeedsDisplay(bounds)
+        emitCaretPreviewSync()
     }
 
     /// animate-pulse：0s=1.0 → 1s=0.5 → 2s=1.0
@@ -907,6 +944,7 @@ final class TextCanvasView: NSView {
         updateHorizontalScroller()
         setNeedsDisplay(bounds)
         reportScrollLineToSession(hitBottom: hitBottom)
+        emitScrollPreviewSync(hitBottom: hitBottom)
     }
 
     func scrollToDocLine(_ docLine: Int, topPadding: CGFloat = 0, immediateDisplay: Bool = true) {
@@ -917,13 +955,14 @@ final class TextCanvasView: NSView {
         if topPadding > 0.5 {
             _ = stepAnchor(byPixels: -topPadding)
         }
-        _ = clampTopAnchorToBottom()
+        let hitBottom = clampTopAnchorToBottom()
         clearHoverPill()
         guard window != nil, !bounds.isEmpty, bounds.width.isFinite, bounds.height.isFinite else { return }
         setNeedsDisplay(bounds)
         if immediateDisplay {
             displayIfNeeded()
         }
+        emitScrollPreviewSync(hitBottom: hitBottom)
     }
 
     func syncProgrammaticScrollIfNeeded() {
@@ -941,6 +980,7 @@ final class TextCanvasView: NSView {
               caret != lastEnsuredCaret else { return }
         lastEnsuredCaret = caret
         ensureCaretVisible()
+        emitCaretPreviewSync()
     }
 
     func ensureCaretVisible() {

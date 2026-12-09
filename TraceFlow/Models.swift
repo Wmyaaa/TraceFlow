@@ -323,6 +323,7 @@ enum SettingsKey {
     static let showMinimap = "tf.showMinimap"
     static let showInvisibles = "tf.showInvisibles"
     static let markdownPreview = "tf.markdownPreview"
+    static let markdownPreviewSync = "tf.markdownPreviewSync"
     static let didOnboard = "tf.didOnboard"
     static let fontSize = "tf.fontSize"
     static let wheelStep = "tf.wheelStep"

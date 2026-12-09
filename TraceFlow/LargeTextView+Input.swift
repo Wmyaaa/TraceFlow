@@ -49,7 +49,8 @@ extension TextCanvasView: NSTextInputClient {
             dragAnchor = position
             columnDragAnchor = nil
         }
-        needsDisplay = true
+        emitCaretPreviewSync()
+        setNeedsDisplay(bounds)
     }
 
     func handleMouseDragged(with event: NSEvent) {
@@ -129,7 +130,10 @@ extension TextCanvasView: NSTextInputClient {
     func handleKeyDown(with event: NSEvent) {
         clearHoverPill()
         if handleShortcut(event) {
-            needsDisplay = true
+            rebuildLayoutIfNeeded()
+            ensureCaretVisible()
+            emitCaretPreviewSync()
+            setNeedsDisplay(bounds)
             return
         }
         interpretKeyEvents([event])
@@ -231,6 +235,7 @@ extension TextCanvasView: NSTextInputClient {
         }
         rebuildLayoutIfNeeded()
         ensureCaretVisible()
+        emitCaretPreviewSync()
         setNeedsDisplay(bounds)
     }
 
@@ -286,6 +291,7 @@ extension TextCanvasView: NSTextInputClient {
         }
         rebuildLayoutIfNeeded()
         ensureCaretVisible()
+        emitCaretPreviewSync()
         setNeedsDisplay(bounds)
         return true
     }

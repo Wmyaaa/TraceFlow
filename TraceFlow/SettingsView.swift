@@ -906,6 +906,11 @@ struct EditorSettingsView: View {
                     TFSwitch(isOn: $store.markdownPreview)
                 }
                 TFRowDivider()
+                TFRow(label: "Markdown 预览跟随操作行同步滚动",
+                      helper: "开启后，编辑、移动光标或滚动 Markdown 文档时，右侧预览自动与当前操作行保持大致平行对齐。") {
+                    TFSwitch(isOn: $store.markdownPreviewSync)
+                }
+                TFRowDivider()
                 TFRow(label: "保存新文件时确保末尾换行") {
                     TFSwitch(isOn: $store.ensureTrailingNewline)
                 }

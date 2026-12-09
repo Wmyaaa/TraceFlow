@@ -83,8 +83,12 @@ struct EditorWorkspace: View {
                             HStack(spacing: 0) {
                                 if session.showOutline { outlinePanel(session) }
                                 editorBody(session)
-                                if session.showPreview { MarkdownPreview(session: session) }
                                 if session.showMinimap { SessionMinimapView(session: session) }
+                                if session.showPreview {
+                                    Rectangle().fill(TF.hairline).frame(width: 1)
+                                    MarkdownPreview(session: session, syncEnabled: store.markdownPreviewSync)
+                                        .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+                                }
                             }
                             if session.completion != nil { completionPanel(session) }
                             if showReferenceDrawer {

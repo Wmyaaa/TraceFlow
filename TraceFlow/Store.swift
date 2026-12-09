@@ -47,6 +47,10 @@ final class Store: ObservableObject {
     @Published var markdownPreview: Bool {
         didSet { UserDefaults.standard.set(markdownPreview, forKey: SettingsKey.markdownPreview) }
     }
+    /// Markdown 预览随编辑操作行平行同步滚动（默认开启）
+    @Published var markdownPreviewSync: Bool {
+        didSet { UserDefaults.standard.set(markdownPreviewSync, forKey: SettingsKey.markdownPreviewSync) }
+    }
     /// Home / End 是否移动光标到行首 / 行尾（默认沿用 macOS：滚动到文首 / 文末）
     @Published var homeEndMovesCursor: Bool {
         didSet { UserDefaults.standard.set(homeEndMovesCursor, forKey: SettingsKey.homeEndMovesCursor) }
@@ -180,6 +184,7 @@ final class Store: ObservableObject {
         showMinimap = defaults.object(forKey: SettingsKey.showMinimap) as? Bool ?? true
         showInvisibles = defaults.object(forKey: SettingsKey.showInvisibles) as? Bool ?? false
         markdownPreview = defaults.object(forKey: SettingsKey.markdownPreview) as? Bool ?? false
+        markdownPreviewSync = defaults.object(forKey: SettingsKey.markdownPreviewSync) as? Bool ?? true
         ensureTrailingNewline = defaults.object(forKey: SettingsKey.ensureTrailingNewline) as? Bool ?? false
         wordWrap = defaults.object(forKey: SettingsKey.wordWrap) as? Bool ?? true
         showLineNumbers = defaults.object(forKey: SettingsKey.showLineNumbers) as? Bool ?? true

@@ -57,6 +57,12 @@ struct LayoutDeltaBatch {
     let steps: [LayoutDeltaStep]
 }
 
+/// Markdown 预览平行对齐锚点（将编辑器中的操作行或可视顶行同步到右侧预览的对应视口高度）
+struct PreviewSyncAnchor: Equatable {
+    let docLine: Int
+    let viewportY: CGFloat
+}
+
 // MARK: - 编辑操作（撤销 / 重做 / 格式变更）
 
 struct EditAction {
@@ -256,6 +262,16 @@ final class EditorSession: ObservableObject, Identifiable {
     var scrollAnimated = false
     /// 直连画布的同步滚动通道（Minimap 快速拖动时直接驱动视口重绘，无需等待整棵 SwiftUI 视图树重排）
     var onDirectScroll: ((_ docLine: Int, _ animated: Bool) -> Void)? = nil
+    /// 直连 Markdown 预览的平行对齐通道（不触发 SwiftUI 视图树重排）
+    var onPreviewSync: ((PreviewSyncAnchor) -> Void)? = nil
+    private(set) var lastPreviewSyncAnchor: PreviewSyncAnchor? = nil
+
+    func emitPreviewSync(docLine: Int, viewportY: CGFloat) {
+        let safeY = viewportY.isFinite ? max(0, viewportY) : 0
+        let anchor = PreviewSyncAnchor(docLine: max(0, docLine), viewportY: safeY)
+        lastPreviewSyncAnchor = anchor
+        onPreviewSync?(anchor)
+    }
     /// 最近几次内容变更的行级增量记录（供 TextCanvasView 原地增量更新软换行布局）
     private(set) var recentLayoutDeltas: [LayoutDeltaBatch] = []
     /// 大文件后台布局进度（0~1）；nil 表示未在加载
