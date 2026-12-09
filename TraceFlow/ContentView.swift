@@ -80,6 +80,14 @@ struct ContentView: View {
         .preferredColorScheme(resolvedColorScheme)
         .onAppear {
             FloatingPanelController.shared.store = store
+            tabs.workspaceURL = fileTree.workspaceURL
+            WorkspaceMenuBridge.shared.openFolder = openWorkspaceFolder
+            WorkspaceMenuBridge.shared.closeWorkspace = closeWorkspaceFolder
+            WorkspaceMenuBridge.shared.refresh = {
+                store.reload()
+                store.refreshOfflineStatus()
+                trusted = Permissions.isTrusted
+            }
             if !didCheckOnboarding {
                 didCheckOnboarding = true
                 if Permissions.isTrusted {
@@ -91,6 +99,14 @@ struct ContentView: View {
                 }
             }
             trusted = Permissions.isTrusted
+        }
+        .onChange(of: fileTree.activeWorkspaceURL) { _ in
+            tabs.workspaceURL = fileTree.workspaceURL
+        }
+        .onChange(of: tabs.activeID) { _ in
+            if let url = tabs.active?.file.url, let root = fileTree.workspaceRoot(for: url) {
+                fileTree.setActiveWorkspace(root)
+            }
         }
         .onReceive(permissionTimer) { _ in
             let granted = Permissions.isTrusted

@@ -515,14 +515,18 @@ final class HighlightState {
         self.tokenizer = LineTokenizer(spec: spec)
     }
 
-    /// 第 line 行（0 起）行首的状态。line <= 0 返回 .normal。
-    func startState(forLine line: Int, lineProvider: (Int) -> String) -> LineState {
-        if line <= 0 { return .normal }
+    /// 第 line 行（0 起）行首的状态。line <= 0 或纯文本直接返回 .normal。
+    /// maxScanLines 非 nil 时限制单次同步扫描行数，避免大文件快速拖动 Minimap 跳页时阻塞主线程。
+    func startState(forLine line: Int, lineProvider: (Int) -> String, maxScanLines: Int? = nil) -> LineState {
+        if spec.isPlainText || line <= 0 { return .normal }
         lock.lock()
         defer { lock.unlock() }
 
         var k = (line / interval) * interval
         while k > 0 && checkpoints[k] == nil { k -= interval }
+        if let limit = maxScanLines, (line - k) > limit {
+            return .normal
+        }
         var state = checkpoints[k] ?? .normal
 
         var l = k
@@ -545,8 +549,9 @@ final class HighlightState {
         checkpoints = kept
     }
 
-    func tokens(forLine line: Int, text: String, lineProvider: (Int) -> String) -> [HighlightToken] {
-        let state = startState(forLine: line, lineProvider: lineProvider)
+    func tokens(forLine line: Int, text: String, lineProvider: (Int) -> String, maxScanLines: Int? = nil) -> [HighlightToken] {
+        if spec.isPlainText { return [] }
+        let state = startState(forLine: line, lineProvider: lineProvider, maxScanLines: maxScanLines)
         return tokenizer.tokenize(text, startState: state).tokens
     }
 }

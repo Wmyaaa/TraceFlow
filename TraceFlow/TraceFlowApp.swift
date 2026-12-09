@@ -946,10 +946,35 @@ final class MainWindowManager: NSObject, ObservableObject, NSWindowDelegate {
 // MARK: - 状态栏图标
 
 /// Store.showMenuBarIcon 的 didSet 会调用 apply；由 Store 创建时自动同步
-final class StatusBarController: NSObject {
+/// 连接 macOS 顶栏原生菜单与主窗口工作区的动作桥接
+final class WorkspaceMenuBridge {
+    static let shared = WorkspaceMenuBridge()
+
+    var openFolder: (() -> Void)?
+    var closeWorkspace: (() -> Void)?
+    var toggleSearch: (() -> Void)?
+    var openReferenceDrawer: (() -> Void)?
+    var refresh: (() -> Void)?
+
+    private init() {}
+
+    func runInMainWindow(_ action: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            FloatingPanelController.shared.hide(restoreFocus: false)
+            MainWindowManager.shared.show()
+            // 若主窗口刚从关闭状态重建，延后一拍确保 SwiftUI 回调注册完毕
+            DispatchQueue.main.async {
+                action()
+            }
+        }
+    }
+}
+
+final class StatusBarController: NSObject, NSMenuDelegate {
     static let shared = StatusBarController()
 
     private var statusItem: NSStatusItem?
+    private var statusMenu: NSMenu?
 
     func apply(_ show: Bool) {
         if show {
@@ -972,26 +997,10 @@ final class StatusBarController: NSObject {
         }
         let menu = NSMenu()
         menu.autoenablesItems = false
-
-        let open = NSMenuItem(title: "打开 TraceFlow", action: #selector(openMain(_:)), keyEquivalent: "")
-        open.target = self
-        menu.addItem(open)
-
-        let panel = NSMenuItem(title: "显示剪贴板面板", action: #selector(showPanel(_:)), keyEquivalent: "")
-        panel.target = self
-        menu.addItem(panel)
-
-        let settings = NSMenuItem(title: "设置…", action: #selector(openSettings(_:)), keyEquivalent: ",")
-        settings.target = self
-        menu.addItem(settings)
-
-        menu.addItem(.separator())
-
-        let quit = NSMenuItem(title: "退出", action: #selector(quit(_:)), keyEquivalent: "q")
-        quit.target = self
-        menu.addItem(quit)
-
+        menu.delegate = self
+        rebuildMenu(menu)
         item.menu = menu
+        statusMenu = menu
         statusItem = item
     }
 
@@ -999,8 +1008,114 @@ final class StatusBarController: NSObject {
         if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
+            statusMenu = nil
         }
     }
+
+    // MARK: - NSMenuDelegate（每次点击顶栏图标时按当前编辑器/工作区状态动态刷新）
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuildMenu(menu)
+    }
+
+    private func makeItem(
+        title: String,
+        symbol: String? = nil,
+        action: Selector,
+        keyEquivalent: String = "",
+        modifiers: NSEvent.ModifierFlags = [.command],
+        checked: Bool = false,
+        enabled: Bool = true,
+        representedObject: Any? = nil
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+        item.target = self
+        if !keyEquivalent.isEmpty {
+            item.keyEquivalentModifierMask = modifiers
+        }
+        if let symbol, let img = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
+            img.isTemplate = true
+            item.image = img
+        }
+        item.state = checked ? .on : .off
+        item.isEnabled = enabled
+        item.representedObject = representedObject
+        return item
+    }
+
+    private func rebuildMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        let tabs = AppServices.tabs
+        let activeSession = tabs?.active
+        let sidebarVisible = UserDefaults.standard.object(forKey: "tf.sidebarVisible") as? Bool ?? true
+
+        // 1. 打开主窗口
+        menu.addItem(makeItem(title: "打开 TraceFlow", symbol: "macwindow", action: #selector(openMain(_:))))
+        menu.addItem(.separator())
+
+        // 2. 新建文档类型（与原窗口菜单一致）
+        for kind in DocumentKind.allCases {
+            menu.addItem(makeItem(
+                title: "新建 \(kind.label)",
+                symbol: "plus",
+                action: #selector(newDocument(_:)),
+                keyEquivalent: kind == .markdown ? "t" : "",
+                representedObject: kind.rawValue
+            ))
+        }
+        menu.addItem(.separator())
+
+        // 3. 文件与工作区操作
+        menu.addItem(makeItem(title: "打开文件…", symbol: "doc", action: #selector(openFile(_:)), keyEquivalent: "o"))
+        menu.addItem(makeItem(title: "添加工作文件夹…", symbol: "folder.badge.plus", action: #selector(openWorkspaceFolder(_:))))
+        if tabs?.workspaceURL != nil {
+            menu.addItem(makeItem(title: "关闭全部工作区", symbol: "folder.badge.minus", action: #selector(closeWorkspace(_:))))
+        }
+        menu.addItem(makeItem(
+            title: sidebarVisible ? "折叠工作区" : "展开工作区",
+            symbol: "sidebar.left",
+            action: #selector(toggleSidebar(_:)),
+            keyEquivalent: "b",
+            checked: sidebarVisible
+        ))
+        menu.addItem(makeItem(
+            title: "保存",
+            symbol: "square.and.arrow.down",
+            action: #selector(saveActive(_:)),
+            keyEquivalent: "s",
+            enabled: activeSession != nil
+        ))
+
+        // 4. 当前为文本编辑标签页时的视图与工具项
+        if let session = activeSession, !session.isDiagram {
+            menu.addItem(.separator())
+            menu.addItem(makeItem(title: "引用剪贴板", symbol: "link.badge.plus", action: #selector(openReferenceDrawer(_:))))
+            menu.addItem(makeItem(title: "搜索 / 替换", symbol: "magnifyingglass", action: #selector(toggleSearch(_:)), keyEquivalent: "f"))
+            menu.addItem(.separator())
+            menu.addItem(makeItem(title: "大纲", symbol: "list.bullet.indent", action: #selector(toggleOutline(_:)), checked: session.showOutline))
+            menu.addItem(makeItem(title: "Markdown 预览", symbol: "doc.richtext", action: #selector(togglePreview(_:)), checked: session.showPreview))
+            menu.addItem(makeItem(title: "Minimap", symbol: "sidebar.right", action: #selector(toggleMinimap(_:)), checked: session.showMinimap))
+        }
+
+        // 5. 悬浮面板、刷新与设置
+        menu.addItem(.separator())
+        menu.addItem(makeItem(
+            title: "悬浮面板",
+            symbol: "rectangle.bottomthird.inset.filled",
+            action: #selector(showPanel(_:)),
+            keyEquivalent: "v",
+            modifiers: [.option]
+        ))
+        menu.addItem(makeItem(title: "刷新条目与离线状态", symbol: "arrow.clockwise", action: #selector(refreshAll(_:))))
+        menu.addItem(makeItem(title: "设置…", symbol: "gear", action: #selector(openSettings(_:)), keyEquivalent: ","))
+
+        // 6. 退出
+        menu.addItem(.separator())
+        menu.addItem(makeItem(title: "退出", symbol: "power", action: #selector(quit(_:)), keyEquivalent: "q"))
+    }
+
+    // MARK: - 菜单动作
 
     @objc private func openMain(_ sender: Any?) {
         // 等系统顶栏菜单完全收起后再激活并前置/重建主窗口，避免焦点被菜单收起吞掉
@@ -1010,10 +1125,89 @@ final class StatusBarController: NSObject {
         }
     }
 
+    @objc private func newDocument(_ sender: NSMenuItem) {
+        let ext = (sender.representedObject as? String) ?? "md"
+        WorkspaceMenuBridge.shared.runInMainWindow {
+            AppServices.tabs?.openNew(ext: ext)
+        }
+    }
+
+    @objc private func openFile(_ sender: Any?) {
+        WorkspaceMenuBridge.shared.runInMainWindow {
+            AppServices.tabs?.openPanel()
+        }
+    }
+
+    @objc private func openWorkspaceFolder(_ sender: Any?) {
+        WorkspaceMenuBridge.shared.runInMainWindow {
+            WorkspaceMenuBridge.shared.openFolder?()
+        }
+    }
+
+    @objc private func closeWorkspace(_ sender: Any?) {
+        DispatchQueue.main.async {
+            WorkspaceMenuBridge.shared.closeWorkspace?()
+        }
+    }
+
+    @objc private func toggleSidebar(_ sender: Any?) {
+        WorkspaceMenuBridge.shared.runInMainWindow {
+            let current = UserDefaults.standard.object(forKey: "tf.sidebarVisible") as? Bool ?? true
+            UserDefaults.standard.set(!current, forKey: "tf.sidebarVisible")
+        }
+    }
+
+    @objc private func saveActive(_ sender: Any?) {
+        DispatchQueue.main.async {
+            AppServices.tabs?.active?.save()
+        }
+    }
+
+    @objc private func openReferenceDrawer(_ sender: Any?) {
+        WorkspaceMenuBridge.shared.runInMainWindow {
+            WorkspaceMenuBridge.shared.openReferenceDrawer?()
+        }
+    }
+
+    @objc private func toggleSearch(_ sender: Any?) {
+        WorkspaceMenuBridge.shared.runInMainWindow {
+            WorkspaceMenuBridge.shared.toggleSearch?()
+        }
+    }
+
+    @objc private func toggleOutline(_ sender: Any?) {
+        WorkspaceMenuBridge.shared.runInMainWindow {
+            AppServices.tabs?.active?.showOutline.toggle()
+        }
+    }
+
+    @objc private func togglePreview(_ sender: Any?) {
+        WorkspaceMenuBridge.shared.runInMainWindow {
+            AppServices.tabs?.active?.showPreview.toggle()
+        }
+    }
+
+    @objc private func toggleMinimap(_ sender: Any?) {
+        WorkspaceMenuBridge.shared.runInMainWindow {
+            AppServices.tabs?.active?.showMinimap.toggle()
+        }
+    }
+
     @objc private func showPanel(_ sender: Any?) {
         // 延迟到顶栏菜单完全关闭后唤出抽屉，避免菜单关闭瞬间触发 windowDidResignKey 立即隐藏面板
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
             FloatingPanelController.shared.show(fromMenuBar: true)
+        }
+    }
+
+    @objc private func refreshAll(_ sender: Any?) {
+        DispatchQueue.main.async {
+            if let refresh = WorkspaceMenuBridge.shared.refresh {
+                refresh()
+            } else {
+                MainWindowManager.shared.store?.reload()
+                MainWindowManager.shared.store?.refreshOfflineStatus()
+            }
         }
     }
 

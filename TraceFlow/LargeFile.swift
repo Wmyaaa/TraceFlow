@@ -27,6 +27,79 @@ enum LargeFileSaveError: LocalizedError, Equatable {
     }
 }
 
+/// 文档字符统计（有效字符 + 所有字数，含空白、换行及不可打印字符）
+struct DocumentCharacterStats: Equatable {
+    /// 有效字符（不含空白、换行及不可打印控制/零宽字符）
+    var effectiveCount: Int = 0
+    /// 所有字数（包含所有可见字符、空白、换行与不可打印字符）
+    var totalCount: Int = 0
+    /// 空白与换行字符（空格、Tab、CR、LF 及 Unicode 空白）
+    var whitespaceCount: Int = 0
+    /// 不可打印控制 / 零宽字符（ASCII 控制符、DEL、C1 控制符、ZWSP、BOM 等）
+    var nonPrintableCount: Int = 0
+
+    @inline(__always)
+    static func classifyScalar(_ v: UInt32,
+                               effective: inout Int,
+                               whitespace: inout Int,
+                               nonPrintable: inout Int) {
+        if v == 0x20 || v == 0x09 || v == 0x0A || v == 0x0D {
+            whitespace += 1
+        } else if v < 0x20 || v == 0x7F || (v >= 0x80 && v <= 0x9F) {
+            nonPrintable += 1
+        } else if (v >= 0x200B && v <= 0x200F)
+                    || (v >= 0x202A && v <= 0x202E)
+                    || v == 0x2060
+                    || v == 0xFEFF {
+            nonPrintable += 1
+        } else if v == 0x00A0 || v == 0x1680
+                    || (v >= 0x2000 && v <= 0x200A)
+                    || v == 0x2028 || v == 0x2029
+                    || v == 0x202F || v == 0x205F || v == 0x3000 {
+            whitespace += 1
+        } else {
+            effective += 1
+        }
+    }
+
+    static func measure(_ text: String) -> DocumentCharacterStats {
+        var eff = 0, ws = 0, np = 0
+        for scalar in text.unicodeScalars {
+            classifyScalar(scalar.value, effective: &eff, whitespace: &ws, nonPrintable: &np)
+        }
+        return DocumentCharacterStats(
+            effectiveCount: eff,
+            totalCount: eff + ws + np,
+            whitespaceCount: ws,
+            nonPrintableCount: np
+        )
+    }
+
+    static func eolStats(for eol: LineEnding) -> DocumentCharacterStats {
+        let count = (eol == .crlf) ? 2 : 1
+        return DocumentCharacterStats(
+            effectiveCount: 0,
+            totalCount: count,
+            whitespaceCount: count,
+            nonPrintableCount: 0
+        )
+    }
+
+    mutating func add(_ other: DocumentCharacterStats) {
+        effectiveCount = max(0, effectiveCount + other.effectiveCount)
+        whitespaceCount = max(0, whitespaceCount + other.whitespaceCount)
+        nonPrintableCount = max(0, nonPrintableCount + other.nonPrintableCount)
+        totalCount = effectiveCount + whitespaceCount + nonPrintableCount
+    }
+
+    mutating func subtract(_ other: DocumentCharacterStats) {
+        effectiveCount = max(0, effectiveCount - other.effectiveCount)
+        whitespaceCount = max(0, whitespaceCount - other.whitespaceCount)
+        nonPrintableCount = max(0, nonPrintableCount - other.nonPrintableCount)
+        totalCount = effectiveCount + whitespaceCount + nonPrintableCount
+    }
+}
+
 /// 批量替换变更计划（由 EditorSession.commit 统一应用与入栈）
 struct ReplaceAllPlan {
     struct Change {
@@ -556,6 +629,115 @@ final class LargeFile {
     }
 
     func lineCountChanged() -> Int { lineCount }
+
+    // MARK: - 高速字符统计（UTF-8 原始字节分块直扫 + 通用逐行回退）
+
+    /// 统计全文有效字符与总字符数（含空白、换行及不可打印控制符）；被取消或途中状态变化时返回 nil
+    func computeCharacterStats(shouldCancel: (() -> Bool)? = nil) -> DocumentCharacterStats? {
+        // 1. 快速路径：未编辑的 UTF-8（或 UTF-16 转码缓存）直接分块扫描原始字节，5MB 约 3~5ms
+        lock.lock()
+        let canFastUTF8 = (lineMap == nil && overrides.isEmpty
+                           && (originalFormat.encoding == .utf8 || utf16CacheURL != nil)
+                           && bytes != nil)
+        let expectedBase = base
+        let expectedSize = mappedSize
+        let startOffset = mappedBOMLength
+        lock.unlock()
+
+        if canFastUTF8 {
+            var eff = 0, ws = 0, np = 0
+            var offset = startOffset
+            let chunkBytes = 262_144 // 每次锁内处理 256KB，不阻塞主线程读取可见行
+
+            while offset < expectedSize {
+                if shouldCancel?() == true { return nil }
+                lock.lock()
+                guard base == expectedBase, mappedSize == expectedSize,
+                      lineMap == nil, overrides.isEmpty, let raw = bytes else {
+                    lock.unlock()
+                    return nil
+                }
+                let limit = min(expectedSize, offset + chunkBytes)
+                var i = offset
+                while i < limit {
+                    let b0 = raw[i]
+                    if b0 < 0x80 {
+                        if b0 == 0x20 || b0 == 0x09 || b0 == 0x0A || b0 == 0x0D {
+                            ws += 1
+                        } else if b0 < 0x20 || b0 == 0x7F {
+                            np += 1
+                        } else {
+                            eff += 1
+                        }
+                        i += 1
+                    } else if (b0 & 0xE0) == 0xC0, i + 1 < expectedSize {
+                        let b1 = raw[i + 1]
+                        if (b1 & 0xC0) == 0x80 {
+                            let scalar = (UInt32(b0 & 0x1F) << 6) | UInt32(b1 & 0x3F)
+                            DocumentCharacterStats.classifyScalar(scalar, effective: &eff, whitespace: &ws, nonPrintable: &np)
+                            i += 2
+                        } else {
+                            np += 1; i += 1
+                        }
+                    } else if (b0 & 0xF0) == 0xE0, i + 2 < expectedSize {
+                        let b1 = raw[i + 1], b2 = raw[i + 2]
+                        if (b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80 {
+                            let scalar = (UInt32(b0 & 0x0F) << 12) | (UInt32(b1 & 0x3F) << 6) | UInt32(b2 & 0x3F)
+                            DocumentCharacterStats.classifyScalar(scalar, effective: &eff, whitespace: &ws, nonPrintable: &np)
+                            i += 3
+                        } else {
+                            np += 1; i += 1
+                        }
+                    } else if (b0 & 0xF8) == 0xF0, i + 3 < expectedSize {
+                        let b1 = raw[i + 1], b2 = raw[i + 2], b3 = raw[i + 3]
+                        if (b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80 && (b3 & 0xC0) == 0x80 {
+                            let scalar = (UInt32(b0 & 0x07) << 18) | (UInt32(b1 & 0x3F) << 12) | (UInt32(b2 & 0x3F) << 6) | UInt32(b3 & 0x3F)
+                            DocumentCharacterStats.classifyScalar(scalar, effective: &eff, whitespace: &ws, nonPrintable: &np)
+                            i += 4
+                        } else {
+                            np += 1; i += 1
+                        }
+                    } else {
+                        np += 1
+                        i += 1
+                    }
+                }
+                offset = i
+                lock.unlock()
+            }
+            return DocumentCharacterStats(
+                effectiveCount: eff,
+                totalCount: eff + ws + np,
+                whitespaceCount: ws,
+                nonPrintableCount: np
+            )
+        }
+
+        // 2. 通用路径（已编辑状态或 GB18030 等编码）：分批逐行统计 + 换行符计数
+        lock.lock()
+        let total = lineCount
+        let fmt = format
+        lock.unlock()
+
+        var eff = 0, ws = 0, np = 0
+        let eolLen = (fmt.eol == .crlf) ? 2 : 1
+        for line in 0..<total {
+            if (line & 0x1FF) == 0, shouldCancel?() == true { return nil }
+            let text = lineText(at: line)
+            for scalar in text.unicodeScalars {
+                DocumentCharacterStats.classifyScalar(scalar.value, effective: &eff, whitespace: &ws, nonPrintable: &np)
+            }
+            if line < total - 1 || fmt.endsWithNewline {
+                ws += eolLen
+            }
+        }
+        return DocumentCharacterStats(
+            effectiveCount: eff,
+            totalCount: eff + ws + np,
+            whitespaceCount: ws,
+            nonPrintableCount: np
+        )
+    }
 
     // MARK: - 搜索 / 替换计划
 

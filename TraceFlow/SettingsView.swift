@@ -1144,7 +1144,8 @@ struct GeneralSettingsView: View {
                     }
                 }
                 TFRowDivider()
-                TFRow(label: "在菜单栏显示图标") {
+                TFRow(label: "在菜单栏显示图标",
+                      helper: "主菜单（新建、工作区、视图选项、设置等）已整合至系统顶栏图标中；关闭后仍可通过 ⌘, 打开设置。") {
                     TFSwitch(isOn: $store.showMenuBarIcon)
                 }
             }

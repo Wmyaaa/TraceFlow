@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import AppKit
 import CoreServices
+import UniformTypeIdentifiers
 
 // MARK: - 文件图标（按类型着色，并支持用户按路径自定义图标与颜色）
 
@@ -138,6 +139,8 @@ final class WorkspaceWatcher {
 
 final class FileTreeStore: ObservableObject {
     @Published var workspaceURLs: [URL] = []
+    /// 当前选中的激活工作区（新建文件默认落入该工作区）
+    @Published var activeWorkspaceURL: URL? = nil
     @Published var roots: [FileNode] = []
     /// 已展开的目录（以 url.path 标识）；工作区根目录加载后默认展开
     @Published var expanded: Set<String> = []
@@ -145,9 +148,23 @@ final class FileTreeStore: ObservableObject {
     @Published var selection: Set<String> = []
     /// 用户自定义的文件夹/文件图标（key 为 standardizedFileURL.path）
     @Published var customIcons: [String: CustomFileIcon] = [:]
+    /// 拖拽悬停时的目标文件夹路径（用于高亮提示放置位置）
+    @Published var dropTargetDirectoryPath: String? = nil
+    /// 拖拽悬停时当前操作是否为「复制」（按住 ⌥ 复制，默认移动；外部拖入默认复制，按住 ⌘ 移动）
+    @Published var dropIsCopy: Bool = false
+    /// 文件树操作轻提示（如「已复制 3 项」「已移动 2 项」）
+    @Published var statusMessage: String? = nil
 
-    /// 主工作区（第一个已加载的工作文件夹），兼容单工作区调用方
-    var workspaceURL: URL? { workspaceURLs.first }
+    private var statusMessageWorkItem: DispatchWorkItem?
+
+    /// 当前激活工作区（未指定时回退为第一个已加载的工作文件夹）
+    var workspaceURL: URL? {
+        if let active = activeWorkspaceURL,
+           workspaceURLs.contains(where: { $0.standardizedFileURL.path == active.standardizedFileURL.path }) {
+            return active
+        }
+        return workspaceURLs.first
+    }
     var root: FileNode? { roots.first }
 
     private var selectionAnchor: String?
@@ -167,6 +184,12 @@ final class FileTreeStore: ObservableObject {
         let restored = restoredWorkspaces()
         if !restored.isEmpty {
             workspaceURLs = restored
+            if let savedActive = UserDefaults.standard.string(forKey: Self.workspaceKey),
+               let matched = restored.first(where: { $0.standardizedFileURL.path == URL(fileURLWithPath: savedActive).standardizedFileURL.path }) {
+                activeWorkspaceURL = matched
+            } else {
+                activeWorkspaceURL = restored.first
+            }
             reload()
         }
         observers.append(NotificationCenter.default.addObserver(
@@ -246,12 +269,31 @@ final class FileTreeStore: ObservableObject {
         }
     }
 
-    /// 添加一个或多个工作文件夹（已存在则自动展开，不覆盖其他工作文件夹）
+    /// 判断某个工作区根目录是否为当前选中的激活工作区
+    func isActiveWorkspace(_ url: URL) -> Bool {
+        guard let active = workspaceURL else { return false }
+        return active.standardizedFileURL.path == url.standardizedFileURL.path
+    }
+
+    /// 切换当前选中的激活工作区（传入工作区根目录或其下任意文件/目录均可）
+    func setActiveWorkspace(_ url: URL) {
+        let std = url.standardizedFileURL
+        guard let root = workspaceRoot(for: std)
+            ?? workspaceURLs.first(where: { $0.standardizedFileURL.path == std.path }) else { return }
+        if activeWorkspaceURL?.standardizedFileURL.path != root.standardizedFileURL.path {
+            activeWorkspaceURL = root
+            persistWorkspaces()
+        }
+    }
+
+    /// 添加一个或多个工作文件夹（已存在则自动展开并设为当前工作区，不覆盖其他工作文件夹）
     func addWorkspaces(_ urls: [URL]) {
         var added = false
+        var lastTarget: URL? = nil
         for raw in urls {
             let std = raw.standardizedFileURL
             guard isDirectory(std) else { continue }
+            lastTarget = std
             if !workspaceURLs.contains(where: { $0.standardizedFileURL.path == std.path }) {
                 workspaceURLs.append(std)
                 expanded.insert(std.path)
@@ -260,9 +302,14 @@ final class FileTreeStore: ObservableObject {
                 expanded.insert(std.path)
             }
         }
+        if let target = lastTarget {
+            activeWorkspaceURL = target
+        }
         if added {
             persistWorkspaces()
             reload()
+        } else if lastTarget != nil {
+            persistWorkspaces()
         }
     }
 
@@ -277,6 +324,9 @@ final class FileTreeStore: ObservableObject {
         workspaceURLs.removeAll { $0.standardizedFileURL.path == targetPath }
         roots.removeAll { $0.url.standardizedFileURL.path == targetPath }
         expanded = expanded.filter { !$0.hasPrefix(targetPath) }
+        if activeWorkspaceURL?.standardizedFileURL.path == targetPath {
+            activeWorkspaceURL = workspaceURLs.first
+        }
         persistWorkspaces()
         if workspaceURLs.isEmpty {
             watcher.stop()
@@ -293,6 +343,7 @@ final class FileTreeStore: ObservableObject {
         watcher.stop()
         scanGeneration += 1
         workspaceURLs.removeAll()
+        activeWorkspaceURL = nil
         roots.removeAll()
         expanded.removeAll()
         selection.removeAll()
@@ -329,7 +380,7 @@ final class FileTreeStore: ObservableObject {
             UserDefaults.standard.removeObject(forKey: Self.workspaceKey)
         } else {
             UserDefaults.standard.set(paths, forKey: Self.workspacePathsKey)
-            UserDefaults.standard.set(paths[0], forKey: Self.workspaceKey)
+            UserDefaults.standard.set(workspaceURL?.path ?? paths[0], forKey: Self.workspaceKey)
         }
     }
 
@@ -384,6 +435,70 @@ final class FileTreeStore: ObservableObject {
     func clearSelection() {
         selection = []
         selectionAnchor = nil
+    }
+
+    func showTransientStatus(_ message: String) {
+        statusMessageWorkItem?.cancel()
+        statusMessage = message
+        let item = DispatchWorkItem { [weak self] in
+            self?.statusMessage = nil
+        }
+        statusMessageWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: item)
+    }
+
+    /// 键盘上下方向键移动或扩展连选（支持 ⇧ 连选）
+    func moveSelectionStep(delta: Int, extend: Bool) {
+        let rows = visibleRows()
+        guard !rows.isEmpty else { return }
+        let ids = rows.map(\.id)
+        let currentIndex: Int
+        if let anchor = selectionAnchor, let idx = ids.firstIndex(of: anchor) {
+            currentIndex = idx
+        } else if let firstSelected = ids.firstIndex(where: { selection.contains($0) }) {
+            currentIndex = firstSelected
+        } else {
+            currentIndex = delta >= 0 ? -1 : rows.count
+        }
+        let nextIndex = max(0, min(rows.count - 1, currentIndex + delta))
+        let targetRow = rows[nextIndex]
+        setActiveWorkspace(targetRow.node.url)
+        if extend {
+            if selectionAnchor == nil {
+                selectionAnchor = ids[max(0, min(rows.count - 1, currentIndex))]
+            }
+            guard let anchor = selectionAnchor, let from = ids.firstIndex(of: anchor) else {
+                selectOnly(targetRow.id)
+                return
+            }
+            selection = Set(ids[min(from, nextIndex)...max(from, nextIndex)])
+            // 保持原 anchor 不变，更新移动游标为当前行
+            selectionAnchor = anchor
+        } else {
+            selectOnly(targetRow.id)
+        }
+    }
+
+    /// 解析粘贴或右键新建时的目标目录（选中文件夹则放进该文件夹，选中文件则放进其所在目录，否则放进当前工作区）
+    func preferredTargetDirectory() -> URL? {
+        let rows = visibleRows()
+        if let primaryID = selectionAnchor ?? rows.first(where: { selection.contains($0.id) })?.id,
+           let row = rows.first(where: { $0.id == primaryID }) {
+            return row.node.isDirectory ? row.node.url : row.node.url.deletingLastPathComponent()
+        }
+        return workspaceURL
+    }
+
+    /// 在文件树中选中指定 URL 集合（用于拖移/复制粘贴完成后高亮新条目）
+    func selectURLs(_ urls: [URL]) {
+        let targetPaths = Set(urls.map { $0.standardizedFileURL.path })
+        let matched = visibleRows()
+            .filter { targetPaths.contains($0.node.url.standardizedFileURL.path) }
+            .map(\.id)
+        if !matched.isEmpty {
+            selection = Set(matched)
+            selectionAnchor = matched.first
+        }
     }
 
     /// 选中项对应的 URL；若某目录与其子项同时被选中，只保留目录，且不包含工作区根目录
@@ -453,7 +568,296 @@ private struct IconEditTarget: Identifiable {
     var id: String { url.path }
 }
 
-// MARK: - 文件树视图（多工作区 + 展开/折叠状态图标 + 自定义图标）
+// MARK: - 内部多文件拖拽会话（支持多选文件一次性拖移/复制）
+
+final class FileDragSession {
+    static let shared = FileDragSession()
+    var urls: [URL] = []
+    var isActive: Bool { !urls.isEmpty }
+
+    func begin(urls: [URL]) {
+        self.urls = urls
+    }
+
+    func end() {
+        self.urls = []
+    }
+}
+
+// MARK: - 文件树键盘与剪贴板焦点桥接（聚焦文件树时响应 ⌘C / ⌘V / ⌥⌘V / ⌘A / 方向键 / ⌫）
+
+private final class FileTreeKeyResponderNSView: NSView {
+    var onCopy: (() -> Void)?
+    var onPaste: ((_ moveInsteadOfCopy: Bool) -> Void)?
+    var onSelectAll: (() -> Void)?
+    var onDelete: (() -> Void)?
+    var onOpenOrToggle: (() -> Void)?
+    var onMoveSelection: ((_ delta: Int, _ extend: Bool) -> Void)?
+    var onExpandOrCollapse: ((_ expand: Bool) -> Void)?
+    var onClearSelection: (() -> Void)?
+    var onFocusChange: ((Bool) -> Void)?
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { onFocusChange?(true) }
+        return ok
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let ok = super.resignFirstResponder()
+        if ok { onFocusChange?(false) }
+        return ok
+    }
+
+    @objc func copy(_ sender: Any?) {
+        onCopy?()
+    }
+
+    @objc func paste(_ sender: Any?) {
+        let move = NSEvent.modifierFlags.contains(.option)
+        onPaste?(move)
+    }
+
+    @objc override func selectAll(_ sender: Any?) {
+        onSelectAll?()
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self else { return super.performKeyEquivalent(with: event) }
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            .intersection([.command, .option, .control, .shift])
+        // ⌘C 复制选中文件
+        if mods == .command && event.keyCode == 8 {
+            onCopy?()
+            return true
+        }
+        // ⌘V 粘贴文件 / ⌥⌘V 移动文件到此处
+        if (mods == .command || mods == [.command, .option]) && event.keyCode == 9 {
+            onPaste?(mods.contains(.option))
+            return true
+        }
+        // ⌘A 全选文件
+        if mods == .command && event.keyCode == 0 {
+            onSelectAll?()
+            return true
+        }
+        // ⌘⌫ 移到废纸篓
+        if mods == .command && event.keyCode == 51 {
+            onDelete?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            .intersection([.command, .option, .control, .shift])
+        switch event.keyCode {
+        case 126: // ↑
+            if mods.isEmpty || mods == .shift {
+                onMoveSelection?(-1, mods.contains(.shift))
+                return
+            }
+        case 125: // ↓
+            if mods.isEmpty || mods == .shift {
+                onMoveSelection?(1, mods.contains(.shift))
+                return
+            }
+        case 123: // ← 折叠目录或跳至父目录
+            if mods.isEmpty {
+                onExpandOrCollapse?(false)
+                return
+            }
+        case 124: // → 展开目录
+            if mods.isEmpty {
+                onExpandOrCollapse?(true)
+                return
+            }
+        case 36, 76: // Return / Enter 打开文件或切换目录展开
+            if mods.isEmpty {
+                onOpenOrToggle?()
+                return
+            }
+        case 51, 117: // Delete / Forward Delete
+            if mods.isEmpty {
+                onDelete?()
+                return
+            }
+        case 53: // Esc 取消选择
+            if mods.isEmpty {
+                onClearSelection?()
+                return
+            }
+        default:
+            break
+        }
+        super.keyDown(with: event)
+    }
+}
+
+private struct FileTreeKeyResponderRepresentable: NSViewRepresentable {
+    let onAttach: (NSView) -> Void
+    let onCopy: () -> Void
+    let onPaste: (_ moveInsteadOfCopy: Bool) -> Void
+    let onSelectAll: () -> Void
+    let onDelete: () -> Void
+    let onOpenOrToggle: () -> Void
+    let onMoveSelection: (_ delta: Int, _ extend: Bool) -> Void
+    let onExpandOrCollapse: (_ expand: Bool) -> Void
+    let onClearSelection: () -> Void
+    let onFocusChange: (Bool) -> Void
+
+    func makeNSView(context: Context) -> FileTreeKeyResponderNSView {
+        let v = FileTreeKeyResponderNSView(frame: .zero)
+        updateCallbacks(on: v)
+        DispatchQueue.main.async { onAttach(v) }
+        return v
+    }
+
+    func updateNSView(_ nsView: FileTreeKeyResponderNSView, context: Context) {
+        updateCallbacks(on: nsView)
+    }
+
+    private func updateCallbacks(on v: FileTreeKeyResponderNSView) {
+        v.onCopy = onCopy
+        v.onPaste = onPaste
+        v.onSelectAll = onSelectAll
+        v.onDelete = onDelete
+        v.onOpenOrToggle = onOpenOrToggle
+        v.onMoveSelection = onMoveSelection
+        v.onExpandOrCollapse = onExpandOrCollapse
+        v.onClearSelection = onClearSelection
+        v.onFocusChange = onFocusChange
+    }
+}
+
+// MARK: - 文件树拖放代理（支持工作区内移动/按住 ⌥ 复制、跨工作区拖移、访达拖入）
+
+private final class FileTreeSpringExpandCoordinator {
+    static let shared = FileTreeSpringExpandCoordinator()
+    private var timer: DispatchWorkItem?
+    private var pendingFolderID: String?
+
+    func scheduleExpand(folderID: String, tree: FileTreeStore) {
+        guard !tree.expanded.contains(folderID) else {
+            cancel()
+            return
+        }
+        if pendingFolderID == folderID { return }
+        cancel()
+        pendingFolderID = folderID
+        let work = DispatchWorkItem { [weak tree] in
+            guard let tree else { return }
+            if tree.dropTargetDirectoryPath == folderID {
+                tree.expanded.insert(folderID)
+            }
+        }
+        timer = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: work)
+    }
+
+    func cancel() {
+        timer?.cancel()
+        timer = nil
+        pendingFolderID = nil
+    }
+}
+
+private struct FileTreeDropDelegate: DropDelegate {
+    let targetDirectory: URL?
+    let springFolderID: String?
+    let tree: FileTreeStore
+    let tabs: EditorTabs
+
+    private func isCopyDrag() -> Bool {
+        let flags = NSEvent.modifierFlags
+        if FileDragSession.shared.isActive {
+            // 工作区内拖移：默认移动，按住 Option (⌥) 复制（与 macOS 访达一致）
+            return flags.contains(.option)
+        } else {
+            // 从访达等外部拖入：默认复制，按住 Command (⌘) 移动（与 macOS 访达一致）
+            return !flags.contains(.command)
+        }
+    }
+
+    func validateDrop(info: DropInfo) -> Bool {
+        guard targetDirectory != nil else { return false }
+        return FileDragSession.shared.isActive || info.hasItemsConforming(to: [.fileURL])
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let dir = targetDirectory else { return }
+        tree.dropTargetDirectoryPath = dir.standardizedFileURL.path
+        tree.dropIsCopy = isCopyDrag()
+        if let folderID = springFolderID {
+            FileTreeSpringExpandCoordinator.shared.scheduleExpand(folderID: folderID, tree: tree)
+        } else {
+            FileTreeSpringExpandCoordinator.shared.cancel()
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard let dir = targetDirectory else { return DropProposal(operation: .forbidden) }
+        tree.dropTargetDirectoryPath = dir.standardizedFileURL.path
+        let copy = isCopyDrag()
+        tree.dropIsCopy = copy
+        return DropProposal(operation: copy ? .copy : .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        if let dir = targetDirectory,
+           tree.dropTargetDirectoryPath == dir.standardizedFileURL.path {
+            tree.dropTargetDirectoryPath = nil
+        }
+        FileTreeSpringExpandCoordinator.shared.cancel()
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        FileTreeSpringExpandCoordinator.shared.cancel()
+        tree.dropTargetDirectoryPath = nil
+        guard let destDir = targetDirectory else { return false }
+        let isCopy = isCopyDrag()
+
+        if FileDragSession.shared.isActive {
+            let urls = FileDragSession.shared.urls
+            FileDragSession.shared.end()
+            guard !urls.isEmpty else { return false }
+            DispatchQueue.main.async {
+                FileActions.transferItems(urls: urls, toDirectory: destDir, isCopy: isCopy, tabs: tabs, tree: tree)
+            }
+            return true
+        }
+
+        let providers = info.itemProviders(for: [.fileURL])
+        guard !providers.isEmpty else { return false }
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var collected: [URL] = []
+
+        for provider in providers {
+            group.enter()
+            _ = provider.loadObject(ofClass: NSURL.self) { item, _ in
+                defer { group.leave() }
+                if let url = item as? URL, url.isFileURL {
+                    lock.lock()
+                    collected.append(url)
+                    lock.unlock()
+                }
+            }
+        }
+
+        group.notify(queue: .main) {
+            FileDragSession.shared.end()
+            guard !collected.isEmpty else { return }
+            FileActions.transferItems(urls: collected, toDirectory: destDir, isCopy: isCopy, tabs: tabs, tree: tree)
+        }
+        return true
+    }
+}
+
+// MARK: - 文件树视图（多工作区 + 展开/折叠状态图标 + 自定义图标 + 拖拽移动/复制 + 剪贴板复制粘贴）
 
 struct FileTreeView: View {
     @ObservedObject var tree: FileTreeStore
@@ -467,21 +871,46 @@ struct FileTreeView: View {
 
     @State private var headerHover = false
     @State private var iconEditTarget: IconEditTarget? = nil
+    @State private var keyResponderView: NSView? = nil
+    @State private var isTreeFocused: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if let status = tree.statusMessage {
+                HStack(spacing: 5) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10))
+                    Text(status)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundColor(TF.blue400)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(TF.blue500.opacity(0.12))
+            }
             if !tree.roots.isEmpty {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(tree.visibleRows()) { row in
+                            let rowDropDir = row.node.isDirectory ? row.node.url : row.node.url.deletingLastPathComponent()
+                            let isDropHighlighted = tree.dropTargetDirectoryPath == row.node.url.standardizedFileURL.path
                             FileRowView(
                                 row: row,
                                 isExpanded: tree.expanded.contains(row.id),
                                 isActive: !row.node.isDirectory && row.node.url.path == activePath,
+                                isActiveWorkspace: row.isWorkspaceRoot && tree.isActiveWorkspace(row.node.url),
                                 isSelected: tree.selection.contains(row.id),
+                                isTreeFocused: isTreeFocused,
+                                isDropTarget: isDropHighlighted,
+                                dropIsCopy: tree.dropIsCopy,
                                 customIcon: tree.customIcon(for: row.node.url),
-                                onTap: { handleTap(row.node) },
+                                onTap: {
+                                    focusFileTree()
+                                    handleTap(row.node)
+                                },
                                 onRemoveRoot: row.isWorkspaceRoot ? {
                                     if let onRemoveWorkspace {
                                         onRemoveWorkspace(row.node.url)
@@ -490,21 +919,102 @@ struct FileTreeView: View {
                                     }
                                 } : nil
                             )
+                            .if(!row.isWorkspaceRoot) { view in
+                                view.onDrag {
+                                    let dragURLs: [URL]
+                                    if tree.selection.contains(row.id) {
+                                        let selected = tree.selectedURLs()
+                                        dragURLs = selected.isEmpty ? [row.node.url] : selected
+                                    } else {
+                                        tree.selectOnly(row.id)
+                                        dragURLs = [row.node.url]
+                                    }
+                                    FileDragSession.shared.begin(urls: dragURLs)
+                                    return NSItemProvider(object: row.node.url as NSURL)
+                                }
+                            }
+                            .onDrop(
+                                of: [.fileURL],
+                                delegate: FileTreeDropDelegate(
+                                    targetDirectory: rowDropDir,
+                                    springFolderID: row.node.isDirectory ? row.id : nil,
+                                    tree: tree,
+                                    tabs: tabs
+                                )
+                            )
                             .contextMenu { rowMenu(for: row) }
                         }
                     }
                     .padding(.top, 4)
                     .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        focusFileTree()
+                        tree.clearSelection()
+                    }
                 }
+                .onDrop(
+                    of: [.fileURL],
+                    delegate: FileTreeDropDelegate(
+                        targetDirectory: tree.workspaceURL,
+                        springFolderID: nil,
+                        tree: tree,
+                        tabs: tabs
+                    )
+                )
                 .contextMenu { blankMenu }
-                .onDeleteCommand {
-                    let urls = tree.selectedURLs()
-                    if !urls.isEmpty { FileActions.trashMany(urls: urls, tabs: tabs) }
+                .overlay(alignment: .bottom) {
+                    if let dropPath = tree.dropTargetDirectoryPath {
+                        let folderName = (dropPath as NSString).lastPathComponent
+                        HStack(spacing: 5) {
+                            Image(systemName: tree.dropIsCopy ? "plus.square.on.square" : "arrow.right.doc.on.clipboard")
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Text("\(tree.dropIsCopy ? "复制到" : "移动到")「\(folderName)」")
+                                .font(.system(size: 11, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(TF.blue500))
+                        .shadow(color: Color.black.opacity(0.35), radius: 6, y: 2)
+                        .padding(.bottom, 10)
+                        .allowsHitTesting(false)
+                    }
                 }
             } else {
                 emptyState
+                    .onDrop(
+                        of: [.fileURL],
+                        delegate: FileTreeDropDelegate(
+                            targetDirectory: tree.workspaceURL,
+                            springFolderID: nil,
+                            tree: tree,
+                            tabs: tabs
+                        )
+                    )
             }
         }
+        .background(
+            FileTreeKeyResponderRepresentable(
+                onAttach: { keyResponderView = $0 },
+                onCopy: { copySelectedItems() },
+                onPaste: { moveInstead in pasteItemsFromClipboard(moveInstead: moveInstead) },
+                onSelectAll: { tree.selectAllVisible() },
+                onDelete: {
+                    let urls = tree.selectedURLs()
+                    if !urls.isEmpty { FileActions.trashMany(urls: urls, tabs: tabs) }
+                },
+                onOpenOrToggle: { openOrToggleSelected() },
+                onMoveSelection: { delta, extend in tree.moveSelectionStep(delta: delta, extend: extend) },
+                onExpandOrCollapse: { expand in handleLeftRightKey(expand: expand) },
+                onClearSelection: { tree.clearSelection() },
+                onFocusChange: { isTreeFocused = $0 }
+            )
+            .frame(width: 0, height: 0)
+            .opacity(0)
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(TF.chromeBG)
         .overlay(alignment: .trailing) {
@@ -524,6 +1034,62 @@ struct FileTreeView: View {
         }
     }
 
+    private func focusFileTree() {
+        if let v = keyResponderView, v.window?.firstResponder !== v {
+            v.window?.makeFirstResponder(v)
+        }
+    }
+
+    private func copySelectedItems() {
+        let urls = tree.selectedURLs()
+        guard !urls.isEmpty else { return }
+        FileActions.copyFilesToPasteboard(urls)
+        tree.showTransientStatus("已复制 \(urls.count) 项（⌘V 粘贴 · ⌥⌘V 移动）")
+    }
+
+    private func pasteItemsFromClipboard(moveInstead: Bool, into explicitDir: URL? = nil) {
+        let clipURLs = FileActions.pasteboardFileURLs()
+        guard !clipURLs.isEmpty else { return }
+        guard let destDir = explicitDir ?? tree.preferredTargetDirectory() else { return }
+        FileActions.transferItems(urls: clipURLs, toDirectory: destDir, isCopy: !moveInstead, tabs: tabs, tree: tree)
+    }
+
+    private func openOrToggleSelected() {
+        let rows = tree.visibleRows()
+        let selectedRows = rows.filter { tree.selection.contains($0.id) }
+        guard !selectedRows.isEmpty else { return }
+        if selectedRows.count == 1, let only = selectedRows.first {
+            if only.node.isDirectory {
+                tree.toggle(only.id)
+            } else {
+                onOpenFile(only.node.url)
+            }
+        } else {
+            for r in selectedRows where !r.node.isDirectory {
+                onOpenFile(r.node.url)
+            }
+        }
+    }
+
+    private func handleLeftRightKey(expand: Bool) {
+        let rows = tree.visibleRows()
+        guard let first = rows.first(where: { tree.selection.contains($0.id) }) else { return }
+        if expand {
+            if first.node.isDirectory {
+                tree.expanded.insert(first.id)
+            }
+        } else {
+            if first.node.isDirectory && tree.expanded.contains(first.id) {
+                tree.expanded.remove(first.id)
+            } else if !first.isWorkspaceRoot {
+                let parentPath = first.node.url.deletingLastPathComponent().path
+                if let parentRow = rows.first(where: { $0.node.url.path == parentPath }) {
+                    tree.selectOnly(parentRow.id)
+                }
+            }
+        }
+    }
+
     // MARK: 右键菜单
 
     @ViewBuilder
@@ -532,6 +1098,7 @@ struct FileTreeView: View {
         let isRoot = row.isWorkspaceRoot
         let targetDir = node.isDirectory ? node.url : node.url.deletingLastPathComponent()
         let batch = tree.selection.count > 1 && tree.selection.contains(node.id)
+        let clipboardFiles = FileActions.pasteboardFileURLs()
 
         if batch {
             let urls = tree.selectedURLs()
@@ -539,6 +1106,19 @@ struct FileTreeView: View {
             if !files.isEmpty {
                 Button("打开所选 \(files.count) 个文件") { files.forEach { onOpenFile($0) } }
             }
+            Button("复制所选 \(urls.count) 项") {
+                FileActions.copyFilesToPasteboard(urls)
+                tree.showTransientStatus("已复制 \(urls.count) 项")
+            }
+            if !clipboardFiles.isEmpty {
+                Button("粘贴 \(clipboardFiles.count) 项到「\(targetDir.lastPathComponent)」") {
+                    pasteItemsFromClipboard(moveInstead: false, into: targetDir)
+                }
+                Button("将 \(clipboardFiles.count) 项移动到「\(targetDir.lastPathComponent)」") {
+                    pasteItemsFromClipboard(moveInstead: true, into: targetDir)
+                }
+            }
+            Divider()
             Button("复制所选路径") {
                 FileActions.copyToPasteboard(urls.map { $0.path }.joined(separator: "\n"))
             }
@@ -554,6 +1134,21 @@ struct FileTreeView: View {
             Button("用默认应用打开") { FileActions.openWithDefaultApp(node.url) }
         }
         if !batch {
+            Divider()
+            if !isRoot {
+                Button("复制「\(node.name)」") {
+                    FileActions.copyFilesToPasteboard([node.url])
+                    tree.showTransientStatus("已复制「\(node.name)」")
+                }
+            }
+            if !clipboardFiles.isEmpty {
+                Button("粘贴 \(clipboardFiles.count) 项到「\(targetDir.lastPathComponent)」") {
+                    pasteItemsFromClipboard(moveInstead: false, into: targetDir)
+                }
+                Button("将 \(clipboardFiles.count) 项移动到「\(targetDir.lastPathComponent)」") {
+                    pasteItemsFromClipboard(moveInstead: true, into: targetDir)
+                }
+            }
             Divider()
             Button("新建文件…") { FileActions.newFile(in: targetDir, tabs: tabs) }
             Button("新建文件夹…") { FileActions.newFolder(in: targetDir) }
@@ -578,6 +1173,10 @@ struct FileTreeView: View {
             Button("复制文件名") { FileActions.copyToPasteboard(node.name) }
             if isRoot {
                 Divider()
+                Button(tree.isActiveWorkspace(node.url) ? "当前默认工作区 ✓" : "设为当前工作区（新建文件默认保存于此）") {
+                    tree.setActiveWorkspace(node.url)
+                }
+                .disabled(tree.isActiveWorkspace(node.url))
                 Button("添加工作文件夹…", action: onOpenFolder)
                 Button("从工作区移除") {
                     if let onRemoveWorkspace {
@@ -606,13 +1205,23 @@ struct FileTreeView: View {
 
     @ViewBuilder
     private var blankMenu: some View {
+        let clipboardFiles = FileActions.pasteboardFileURLs()
         Button("添加工作文件夹…", action: onOpenFolder)
         if let root = tree.workspaceURL {
+            if !clipboardFiles.isEmpty {
+                Divider()
+                Button("粘贴 \(clipboardFiles.count) 项到「\(root.lastPathComponent)」") {
+                    pasteItemsFromClipboard(moveInstead: false, into: root)
+                }
+                Button("将 \(clipboardFiles.count) 项移动到「\(root.lastPathComponent)」") {
+                    pasteItemsFromClipboard(moveInstead: true, into: root)
+                }
+            }
             Divider()
             Button("新建文件…") { FileActions.newFile(in: root, tabs: tabs) }
             Button("新建文件夹…") { FileActions.newFolder(in: root) }
             Divider()
-            Button("在访达中显示主工作区") { FileActions.revealInFinder(root) }
+            Button("在访达中显示当前工作区") { FileActions.revealInFinder(root) }
             Button("刷新全部工作区") { tree.reload() }
             if let onCloseWorkspace {
                 Divider()
@@ -630,10 +1239,11 @@ struct FileTreeView: View {
             tree.extendSelection(to: node.id)
             return
         }
-        if flags.contains(.command) {
+        if flags.contains(.command) || flags.contains(.control) {
             tree.toggleSelection(node.id)
             return
         }
+        tree.setActiveWorkspace(node.url)
         tree.selectOnly(node.id)
         if node.isDirectory {
             tree.toggle(node.id)
@@ -648,6 +1258,14 @@ struct FileTreeView: View {
                 .font(.system(size: 11, weight: .bold))
                 .tracking(0.8)
                 .foregroundColor(TF.inkSubtle)
+            if tree.selection.count > 1 {
+                Text("已选 \(tree.selection.count)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(TF.blue400)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(TF.blue500.opacity(0.16)))
+            }
             Spacer()
             Button(action: onOpenFolder) {
                 Image(systemName: "folder.badge.plus")
@@ -683,11 +1301,26 @@ struct FileTreeView: View {
     }
 }
 
+private extension View {
+    @ViewBuilder
+    func `if`<Transform: View>(_ condition: Bool, transform: (Self) -> Transform) -> some View {
+        if condition {
+            transform(self)
+        } else {
+            self
+        }
+    }
+}
+
 private struct FileRowView: View {
     let row: FileRow
     let isExpanded: Bool
     let isActive: Bool
+    var isActiveWorkspace: Bool = false
     var isSelected: Bool = false
+    var isTreeFocused: Bool = false
+    var isDropTarget: Bool = false
+    var dropIsCopy: Bool = false
     var customIcon: CustomFileIcon? = nil
     let onTap: () -> Void
     var onRemoveRoot: (() -> Void)? = nil
@@ -695,15 +1328,20 @@ private struct FileRowView: View {
     @State private var hovering = false
 
     private var textColor: Color {
-        if row.isWorkspaceRoot || isActive || isSelected { return TF.inkStrong }
+        if isDropTarget || isActiveWorkspace || isActive || isSelected { return TF.inkStrong }
+        if row.isWorkspaceRoot { return TF.ink }
         return row.node.isDirectory ? TF.ink : TF.inkMuted
     }
 
     private var background: Color {
-        if isSelected { return Color(hex: 0x3B82F6).opacity(0.22) }
+        if isDropTarget { return TF.blue500.opacity(0.24) }
+        if isSelected {
+            return isTreeFocused ? Color(hex: 0x3B82F6).opacity(0.28) : Color(hex: 0x3B82F6).opacity(0.18)
+        }
         if isActive { return TF.surfaceActive }
         if hovering { return TF.surfaceHover }
-        return row.isWorkspaceRoot ? TF.surfaceHover.opacity(0.45) : Color.clear
+        if isActiveWorkspace { return TF.blue500.opacity(0.11) }
+        return row.isWorkspaceRoot ? TF.surfaceHover.opacity(0.40) : Color.clear
     }
 
     /// 工作文件夹所在路径的精简展示（将主目录缩写为 ~）
@@ -753,6 +1391,25 @@ private struct FileRowView: View {
 
             Spacer(minLength: 4)
 
+            if isDropTarget && row.node.isDirectory {
+                Text(dropIsCopy ? "复制" : "移入")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(TF.blue500))
+                    .fixedSize()
+            } else if isActiveWorkspace {
+                Text("当前")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundColor(TF.blue500)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(TF.blue500.opacity(0.16)))
+                    .fixedSize()
+                    .help("当前选中的工作区：新建文件将默认保存在此工作区")
+            }
+
             if row.isWorkspaceRoot, hovering, let onRemoveRoot {
                 Button(action: onRemoveRoot) {
                     Image(systemName: "xmark")
@@ -770,6 +1427,16 @@ private struct FileRowView: View {
         .padding(.vertical, row.isWorkspaceRoot ? 5.5 : 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background)
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .stroke(isDropTarget ? TF.blue500 : Color.clear, lineWidth: 1.5)
+                .padding(.horizontal, 3)
+        )
+        .overlay(alignment: .leading) {
+            if isActiveWorkspace {
+                Rectangle().fill(TF.blue500).frame(width: 3)
+            }
+        }
         .overlay(alignment: .top) {
             if row.isWorkspaceRoot {
                 Rectangle().fill(TF.hairline).frame(height: 1)
@@ -794,12 +1461,16 @@ private struct FileRowView: View {
                 .font(.system(size: row.node.isDirectory ? 13 : 12))
                 .foregroundColor(Color(hex: custom.colorHex).opacity(row.node.isDirectory && !isExpanded ? 0.78 : 1.0))
         } else if row.node.isDirectory {
-            // 默认文件夹图标明确区分展开（实心带色）与折叠（空心线框）
-            Image(systemName: isExpanded ? "folder.fill" : "folder")
+            // 默认文件夹图标明确区分：当前激活工作区（实心蓝色）、未选中工作区（柔和灰/线框）、子目录（琥珀色/线框）
+            Image(systemName: isActiveWorkspace ? "folder.fill" : (isExpanded ? "folder.fill" : "folder"))
                 .font(.system(size: 13))
-                .foregroundColor(isExpanded
-                                 ? (row.isWorkspaceRoot ? TF.blue400 : TF.amber)
-                                 : TF.inkSubtle)
+                .foregroundColor(
+                    isActiveWorkspace
+                        ? TF.blue500
+                        : (row.isWorkspaceRoot
+                           ? (isExpanded ? TF.inkMuted : TF.inkSubtle)
+                           : (isExpanded ? TF.amber : TF.inkSubtle))
+                )
         } else {
             let glyph = fileGlyph(for: row.node.name)
             Image(systemName: glyph.symbol)
@@ -1218,5 +1889,143 @@ enum FileActions {
         }
         notifyChanged()
         NotificationCenter.default.post(name: .tfRevealInTree, object: url)
+    }
+
+    // MARK: - 文件剪贴板与批量拖拽移动 / 复制
+
+    /// 将一个或多个文件/文件夹写入系统剪贴板（兼容访达及其他 macOS 应用）
+    static func copyFilesToPasteboard(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.writeObjects(urls as [NSURL])
+    }
+
+    /// 读取系统剪贴板中的有效本地文件 URL（兼容在 TraceFlow 内复制或从访达中复制的文件）
+    static func pasteboardFileURLs() -> [URL] {
+        let pb = NSPasteboard.general
+        let objects = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return objects.filter { $0.isFileURL && FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    private static func copyName(for originalName: String) -> String {
+        let ns = originalName as NSString
+        let ext = ns.pathExtension
+        let base = ns.deletingPathExtension
+        return ext.isEmpty ? "\(base) 副本" : "\(base) 副本.\(ext)"
+    }
+
+    /// 批量移动或复制文件/文件夹到目标目录（支持防自我嵌套、同名冲突处理、自动同步已打开标签页路径）
+    static func transferItems(urls: [URL],
+                              toDirectory destDir: URL,
+                              isCopy: Bool,
+                              tabs: EditorTabs,
+                              tree: FileTreeStore? = nil) {
+        let fm = FileManager.default
+        let stdDest = destDir.standardizedFileURL
+        guard isDirectory(stdDest) else { return }
+
+        // 去重并过滤父子包含关系（若同时选中目录及其子文件，只操作父目录）
+        let uniqueInputs = Array(Set(urls.map(\.standardizedFileURL)))
+        let dirPrefixes = uniqueInputs.filter { isDirectory($0) }.map { $0.path + "/" }
+        let topURLs = uniqueInputs.filter { item in
+            !dirPrefixes.contains { item.path.hasPrefix($0) }
+        }
+        guard !topURLs.isEmpty else { return }
+
+        enum ConflictResolution { case ask, replaceAll, keepBothAll, skipAll }
+        var conflictPolicy: ConflictResolution = .ask
+        var placedURLs: [URL] = []
+        var failed: [String] = []
+
+        for src in topURLs {
+            guard fm.fileExists(atPath: src.path) else { continue }
+
+            // 防止将文件夹拖入自身或子目录中
+            if isDirectory(src) && (stdDest.path == src.path || stdDest.path.hasPrefix(src.path + "/")) {
+                showError("无法将「\(src.lastPathComponent)」\(isCopy ? "复制" : "移动")到其自身或子文件夹中。")
+                continue
+            }
+
+            let sameParent = (src.deletingLastPathComponent().standardizedFileURL.path == stdDest.path)
+            if !isCopy && sameParent {
+                // 移动到当前所在目录，无需操作
+                continue
+            }
+
+            var destination = stdDest.appendingPathComponent(src.lastPathComponent)
+
+            if fm.fileExists(atPath: destination.path) {
+                if isCopy && sameParent {
+                    // 同一目录内复制粘贴（或按住 ⌥ 拖回原目录）：自动生成「文件名 副本」，与访达一致
+                    destination = uniqueURL(in: stdDest, name: copyName(for: src.lastPathComponent))
+                } else {
+                    var action = conflictPolicy
+                    if action == .ask {
+                        let alert = NSAlert()
+                        alert.alertStyle = .warning
+                        alert.messageText = "目标位置已存在「\(src.lastPathComponent)」"
+                        alert.informativeText = isCopy
+                            ? "要替换现有项目，还是保留两者（自动重命名为副本）？"
+                            : "要替换现有项目，还是跳过此项？"
+                        alert.addButton(withTitle: "替换")
+                        alert.addButton(withTitle: isCopy ? "保留两者" : "跳过")
+                        alert.addButton(withTitle: "取消")
+                        let resp = alert.runModal()
+                        if resp == .alertFirstButtonReturn {
+                            action = .replaceAll
+                            conflictPolicy = .replaceAll
+                        } else if resp == .alertSecondButtonReturn {
+                            action = isCopy ? .keepBothAll : .skipAll
+                            conflictPolicy = action
+                        } else {
+                            break
+                        }
+                    }
+
+                    switch action {
+                    case .replaceAll:
+                        do {
+                            try fm.trashItem(at: destination, resultingItemURL: nil)
+                            tabs.discard(under: destination)
+                        } catch {
+                            failed.append(src.lastPathComponent)
+                            continue
+                        }
+                    case .keepBothAll:
+                        destination = uniqueURL(in: stdDest, name: copyName(for: src.lastPathComponent))
+                    case .skipAll, .ask:
+                        continue
+                    }
+                }
+            }
+
+            do {
+                if isCopy {
+                    try fm.copyItem(at: src, to: destination)
+                } else {
+                    try fm.moveItem(at: src, to: destination)
+                    tabs.fileMoved(from: src, to: destination)
+                }
+                placedURLs.append(destination)
+            } catch {
+                failed.append(src.lastPathComponent)
+            }
+        }
+
+        if !placedURLs.isEmpty {
+            tree?.expanded.insert(stdDest.path)
+            tree?.setActiveWorkspace(stdDest)
+            notifyChanged()
+            let verb = isCopy ? "复制" : "移动"
+            tree?.showTransientStatus("已\(verb) \(placedURLs.count) 项到「\(stdDest.lastPathComponent)」")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                tree?.selectURLs(placedURLs)
+            }
+        }
+
+        if !failed.isEmpty {
+            showError("以下项目\(isCopy ? "复制" : "移动")失败：\(failed.joined(separator: "、"))")
+        }
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 extension TextCanvasView {
-    // MARK: 绘制
+    // MARK: 绘制（逻辑行锚定 + 视口按需实时换行：每次仅排版并绘制屏幕可见的 ~35–60 行）
 
     private func fillRect(_ rect: NSRect, _ color: NSColor) {
         color.setFill()
@@ -12,57 +12,79 @@ extension TextCanvasView {
 
     func drawCanvas(_ dirtyRect: NSRect) {
         guard let session = session else { return }
+        guard !bounds.isEmpty, bounds.width.isFinite, bounds.height.isFinite,
+              !dirtyRect.isNull, !dirtyRect.isEmpty else { return }
+        let drawRect = dirtyRect.intersection(bounds)
+        guard !drawRect.isNull, !drawRect.isEmpty,
+              drawRect.minY.isFinite, drawRect.maxY.isFinite else { return }
+
         rebuildLayoutIfNeeded()
         TFNS.editorBG.setFill()
-        dirtyRect.fill()
-        // 后台布局进行中：先留白，由 SwiftUI 层覆盖进度条
-        if isLayouting { return }
+        drawRect.fill()
 
-        let first = max(0, Int(floor(dirtyRect.minY / lineHeight)))
-        let last = min(visualLines.count, Int(ceil(dirtyRect.maxY / lineHeight)) + 1)
-        guard first < last else { return }
+        let rows = visibleVisualLines(in: drawRect)
+        guard !rows.isEmpty else { return }
 
+        let lh = safeLineHeight
         let mono = monoFont()
         let numberFont = lineNumberFont()
+        let scheme = store?.editorColorScheme ?? .atomOne
+        let palette = SyntaxPalette.palette(for: scheme)
+        let plainAttrs: [NSAttributedString.Key: Any] = [
+            .font: mono,
+            .foregroundColor: palette.text
+        ]
+        let isPlainText = session.languageSpec.isPlainText || !(store?.enableSyntaxHighlight ?? true)
+
         let matchRegex: NSRegularExpression? = (!session.query.isEmpty && !session.searchOptions.multiline)
             ? searchRegex(for: session) : nil
         let currentSelection: Selection? = (session.selections.count == 1 && !session.selections[0].isEmpty)
             ? session.selections[0] : nil
-        // 不换行且已横向滚动：行号栏贴着可视区左边缘
-        let stickyOffset: CGFloat = wrapEnabled ? 0 : max(0, visibleRect.minX)
-        let cursorVisualIndices = Set(session.cursors.map { visualIndexOf(cursor: $0) })
-        let activeLines = Set(session.cursors.map { $0.line })
-        // 只处理与可见行范围相交的选区（选区很多时避免每行都遍历全部）
-        let firstDocLine = visualLines[first].docLine
-        let lastDocLine = visualLines[min(last, visualLines.count) - 1].docLine
+        let textOriginX = gutter - scrollOffsetX
+
+        let firstDocLine = rows.first!.docLine
+        let lastDocLine = rows.last!.docLine
         let visibleSelections = session.selections.filter {
             $0.end.line >= firstDocLine && $0.start.line <= lastDocLine
         }
 
-        // 输入法待选组合词已直接参与软换行布局，这里记录其在文档行中的字符范围用于高亮与下划线渲染
         let activeMarked = activeMarkedSpan
+        let activeLines = Set(session.cursors.map { $0.line })
+        var cursorVisualKeys = Set<CursorVisualKey>()
+        var visibleCursorDraws: [(key: CursorVisualKey, x: CGFloat)] = []
+        for (index, cursor) in session.cursors.enumerated() {
+            let displayCursor: CursorPosition = {
+                if index == 0, let m = activeMarked, m.docLine == cursor.line {
+                    return CursorPosition(line: cursor.line, column: m.col + m.text.count)
+                }
+                return cursor
+            }()
+            if displayCursor.line >= firstDocLine && displayCursor.line <= lastDocLine {
+                let (sub, x) = subLineAndX(for: displayCursor)
+                let key = CursorVisualKey(docLine: displayCursor.line, subLine: sub)
+                cursorVisualKeys.insert(key)
+                visibleCursorDraws.append((key, x))
+            }
+        }
 
-        for visualIndex in first..<last {
-            let vl = visualLines[visualIndex]
-            let y = CGFloat(visualIndex) * lineHeight
+        var rowYByKey: [CursorVisualKey: CGFloat] = [:]
+        var cachedFullDocLine = -1
+        var cachedFullText = ""
+        var gutterRows: [(docLine: Int, y: CGFloat)] = []
+        gutterRows.reserveCapacity(rows.count)
 
-            // 行号：右对齐到 gutterWidth - 16（pr-4）；光标所在行 white/70，其余 #5C6370
-            // 横向滚动时行号栏固定在可视区左侧：此时行号在文本之后统一绘制（见循环后）
-            if vl.startCol == 0 && gutterWidth > 0 && stickyOffset == 0 {
-                let isCursorLine = activeLines.contains(vl.docLine)
-                let number = NSString(string: "\(vl.docLine + 1)")
-                let numberAttributes: [NSAttributedString.Key: Any] = [
-                    .font: numberFont,
-                    .foregroundColor: isCursorLine ? TFNS.cursorLineNumber : TFNS.gutterText
-                ]
-                let numberSize = number.size(withAttributes: numberAttributes)
-                number.draw(at: NSPoint(x: stickyOffset + gutterWidth - 16 - numberSize.width,
-                                        y: y + max(0, (lineHeight - numberSize.height) / 2)),
-                            withAttributes: numberAttributes)
-                drawGutterChangeMarker(docLine: vl.docLine, y: y, stickyOffset: stickyOffset, session: session)
+        for vl in rows {
+            let y = vl.y
+            let rowKey = CursorVisualKey(docLine: vl.docLine, subLine: vl.subLine)
+            if !visibleCursorDraws.isEmpty {
+                rowYByKey[rowKey] = y
             }
 
-            // 选区高亮：每个选区各画各的（列选择已展开成每行一个选区）
+            if vl.startCol == 0 && gutterWidth > 0 {
+                gutterRows.append((vl.docLine, y))
+            }
+
+            // 选区高亮：每个选区各画各的
             var drewSelection = false
             for sel in visibleSelections where !sel.isEmpty
                 && vl.docLine >= sel.start.line && vl.docLine <= sel.end.line {
@@ -71,35 +93,55 @@ extension TextCanvasView {
                 let selStart = max(vl.startCol, lineStart)
                 let selEnd = min(vl.endCol, lineEnd)
                 if selEnd > selStart {
-                    let x = gutter + xOffset(for: selStart - vl.startCol, in: vl.text)
-                    let endX = gutter + xOffset(for: selEnd - vl.startCol, in: vl.text)
-                    fillRect(NSRect(x: x, y: y, width: endX - x, height: lineHeight), TFNS.selection)
+                    let x = textOriginX + xOffset(for: selStart - vl.startCol, in: vl.text)
+                    let endX = textOriginX + xOffset(for: selEnd - vl.startCol, in: vl.text)
+                    fillRect(NSRect(x: x, y: y, width: endX - x, height: lh), TFNS.selection)
                     drewSelection = true
                 }
             }
-            if !drewSelection && cursorVisualIndices.contains(visualIndex) {
-                // 预期 UI：当前行文本区背景 rgba(97,175,239,.06)，无左侧竖条
-                let left = gutterWidth
-                fillRect(NSRect(x: left, y: y, width: max(0, frame.width - left), height: lineHeight),
+            if !drewSelection && cursorVisualKeys.contains(rowKey) {
+                fillRect(NSRect(x: gutterWidth, y: y, width: max(0, bounds.width - gutterWidth), height: lh),
                          TFNS.lineAccent.withAlphaComponent(0.06))
             }
 
-            // 缩进参考线：每个完整缩进单位的起点画 1px white/7%
-            drawIndentGuides(vl: vl, y: y, session: session)
+            // 缩进参考线
+            drawIndentGuides(vl: vl, y: y, textOriginX: textOriginX, session: session)
 
-            // 查找命中：黄底 + 1px 边框；当前命中（选区恰为该命中）橙底
+            // 查找命中
             if let regex = matchRegex {
-                drawSearchMatches(regex: regex, vl: vl, y: y, current: currentSelection)
+                drawSearchMatches(regex: regex, vl: vl, y: y, textOriginX: textOriginX, current: currentSelection)
             }
 
-            // 括号匹配：配对的两个括号加框，未配对的标红
+            // 括号匹配
             if let match = session.bracketMatch {
-                drawBracketBox(match.first, matched: match.second != nil, vl: vl, y: y)
-                if let second = match.second { drawBracketBox(second, matched: true, vl: vl, y: y) }
+                drawBracketBox(match.first, matched: match.second != nil, vl: vl, y: y, textOriginX: textOriginX)
+                if let second = match.second {
+                    drawBracketBox(second, matched: true, vl: vl, y: y, textOriginX: textOriginX)
+                }
             }
 
-            let attr = attributed(vl.text, line: vl.docLine, startCol: vl.startCol, font: mono)
-            // 若当前视觉行包含输入法待选词区间，先绘制待选词圆角高亮底框并为其添加下划线
+            let hasAnchor = LineageAnchor.hasAnchor(vl.text)
+            let isMarkedRow = (activeMarked?.docLine == vl.docLine)
+
+            if !wrapEnabled {
+                let approxW = measureWidth(vl.text)
+                noteRenderedLineWidth(approxW)
+            }
+
+            // 纯文本极速绘制路径（.out / .log / .txt 无锚点无 IME 组合词）：零 NSMutableAttributedString 分配
+            if isPlainText && !hasAnchor && !isMarkedRow {
+                (vl.text as NSString).draw(at: NSPoint(x: textOriginX, y: y + textYOffset), withAttributes: plainAttrs)
+                drawInvisibles(in: vl.text, y: y, startX: textOriginX, lineEnd: vl.isLastSubLine)
+                continue
+            }
+
+            if cachedFullDocLine != vl.docLine {
+                cachedFullDocLine = vl.docLine
+                cachedFullText = displayLineText(for: vl.docLine)
+            }
+            let attr = attributed(vl.text, line: vl.docLine, startCol: vl.startCol, font: mono, cachedFullText: cachedFullText)
+
+            // 输入法待选词圆角高亮底框与下划线
             if let m = activeMarked, vl.docLine == m.docLine {
                 let mStart = m.col
                 let mEnd = m.col + m.text.count
@@ -108,9 +150,9 @@ extension TextCanvasView {
                 if ovEnd > ovStart {
                     let localStart = ovStart - vl.startCol
                     let localEnd = ovEnd - vl.startCol
-                    let sx = gutter + xOffset(for: localStart, in: vl.text)
-                    let ex = gutter + xOffset(for: localEnd, in: vl.text)
-                    let bgRect = NSRect(x: sx - 1, y: y + 1, width: max(2, ex - sx + 2), height: lineHeight - 2)
+                    let sx = textOriginX + xOffset(for: localStart, in: vl.text)
+                    let ex = textOriginX + xOffset(for: localEnd, in: vl.text)
+                    let bgRect = NSRect(x: sx - 1, y: y + 1, width: max(2, ex - sx + 2), height: lh - 2)
                     let badgePath = NSBezierPath(roundedRect: bgRect, xRadius: 3, yRadius: 3)
                     TFNS.selection.setFill()
                     badgePath.fill()
@@ -126,10 +168,10 @@ extension TextCanvasView {
                     }
                 }
             }
-            if LineageAnchor.hasAnchor(vl.text) {
-                // 血缘胶囊行：普通文本 run 与内联胶囊交替绘制
+
+            if hasAnchor {
                 for piece in pieces(of: vl.text) {
-                    let px = gutter + piece.x
+                    let px = textOriginX + piece.x
                     if let span = piece.span {
                         let hovered = hoverPill?.docLine == vl.docLine
                             && hoverPill?.startCol == vl.startCol + span.start
@@ -140,64 +182,48 @@ extension TextCanvasView {
                         let range = NSRange(from..<to, in: vl.text)
                         attr.attributedSubstring(from: range)
                             .draw(at: NSPoint(x: px, y: y + textYOffset))
-                        // 锚点行的文本段也绘制空白字符标记
                         drawInvisibles(in: String(vl.text[from..<to]), y: y, startX: px,
-                                       lineEnd: piece.endCol == vl.text.count && isLastSegment(visualIndex))
+                                       lineEnd: piece.endCol == vl.text.count && vl.isLastSubLine)
                     }
                 }
             } else {
-                attr.draw(at: NSPoint(x: gutter, y: y + textYOffset))
-                drawInvisibles(in: vl.text, y: y, lineEnd: isLastSegment(visualIndex))
+                attr.draw(at: NSPoint(x: textOriginX, y: y + textYOffset))
+                drawInvisibles(in: vl.text, y: y, startX: textOriginX, lineEnd: vl.isLastSubLine)
             }
         }
 
-        if stickyOffset > 0 && gutterWidth > 0 {
-            // 盖住从行号栏下面滚过的文本，再绘制行号
-            fillRect(NSRect(x: stickyOffset, y: dirtyRect.minY, width: gutterWidth, height: dirtyRect.height),
-                     TFNS.editorBG)
-            for visualIndex in first..<last {
-                let vl = visualLines[visualIndex]
-                guard vl.startCol == 0 else { continue }
-                let y = CGFloat(visualIndex) * lineHeight
-                let isCursorLine = activeLines.contains(vl.docLine)
-                let number = NSString(string: "\(vl.docLine + 1)")
+        // 固定左侧行号槽（绘制在正文之后，自动遮盖横向滚动越界的正文）
+        if gutterWidth > 0 {
+            fillRect(NSRect(x: 0, y: drawRect.minY, width: gutterWidth, height: drawRect.height), TFNS.editorBG)
+            for row in gutterRows {
+                let isCursorLine = activeLines.contains(row.docLine)
+                let number = NSString(string: "\(row.docLine + 1)")
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: numberFont,
                     .foregroundColor: isCursorLine ? TFNS.cursorLineNumber : TFNS.gutterText
                 ]
                 let size = number.size(withAttributes: attrs)
-                number.draw(at: NSPoint(x: stickyOffset + gutterWidth - 16 - size.width,
-                                        y: y + max(0, (lineHeight - size.height) / 2)),
+                number.draw(at: NSPoint(x: gutterWidth - 16 - size.width,
+                                        y: row.y + max(0, (lh - size.height) / 2)),
                             withAttributes: attrs)
-                drawGutterChangeMarker(docLine: vl.docLine, y: y, stickyOffset: stickyOffset, session: session)
+                drawGutterChangeMarker(docLine: row.docLine, y: row.y, session: session)
             }
+            fillRect(NSRect(x: gutterWidth - 1, y: drawRect.minY, width: 1, height: drawRect.height), TFNS.hairline)
         }
 
-        // 行号栏右侧分隔线（border-r border-white/5）
-        if gutterWidth > 0 {
-            fillRect(NSRect(x: stickyOffset + gutterWidth - 1, y: dirtyRect.minY, width: 1, height: dirtyRect.height),
-                     TFNS.hairline)
-        }
-
-
-
-        // 光标：2px / blue-400 / animate-pulse（输入法待选态下自动跟随待选词末尾折行）
+        // 光标：2px / blue-400 / animate-pulse
         let color = TFNS.blue400.withAlphaComponent(cursorAlpha())
-        for (index, cursor) in session.cursors.enumerated() {
-            let displayCursor: CursorPosition = {
-                if index == 0, let m = activeMarked, m.docLine == cursor.line {
-                    return CursorPosition(line: cursor.line, column: m.col + m.text.count)
-                }
-                return cursor
-            }()
-            let vp = visualPosition(for: displayCursor)
-            let y = CGFloat(vp.visualIndex) * lineHeight
-            fillRect(NSRect(x: vp.x, y: y + 1, width: 2, height: lineHeight - 2), color)
+        for item in visibleCursorDraws {
+            guard let y = rowYByKey[item.key] else { continue }
+            let x = item.x - scrollOffsetX
+            if x >= gutterWidth - 2 && y + lh >= drawRect.minY && y <= drawRect.maxY {
+                fillRect(NSRect(x: x, y: y + 1, width: 2, height: lh - 2), color)
+            }
         }
     }
 
     /// 行号槽右侧 Git 风格变更竖条（新增行绿色、修改行蓝色，保存后自动清除）
-    private func drawGutterChangeMarker(docLine: Int, y: CGFloat, stickyOffset: CGFloat, session: EditorSession) {
+    private func drawGutterChangeMarker(docLine: Int, y: CGFloat, session: EditorSession) {
         guard gutterWidth > 0 else { return }
         let barColor: NSColor?
         if session.addedLines.contains(docLine) {
@@ -208,15 +234,15 @@ extension TextCanvasView {
             barColor = nil
         }
         if let color = barColor {
-            fillRect(NSRect(x: stickyOffset + gutterWidth - 4, y: y + 1, width: 3, height: lineHeight - 2), color)
+            fillRect(NSRect(x: gutterWidth - 4, y: y + 1, width: 3, height: lineHeight - 2), color)
         }
     }
 
     /// 括号匹配高亮：在括号字符所在的格子上画框
-    private func drawBracketBox(_ position: CursorPosition, matched: Bool, vl: VisualLine, y: CGFloat) {
+    private func drawBracketBox(_ position: CursorPosition, matched: Bool, vl: VisualLine, y: CGFloat, textOriginX: CGFloat) {
         guard vl.docLine == position.line, position.column >= vl.startCol, position.column < vl.endCol else { return }
-        let x = gutter + xOffset(for: position.column - vl.startCol, in: vl.text)
-        let endX = gutter + xOffset(for: position.column + 1 - vl.startCol, in: vl.text)
+        let x = textOriginX + xOffset(for: position.column - vl.startCol, in: vl.text)
+        let endX = textOriginX + xOffset(for: position.column + 1 - vl.startCol, in: vl.text)
         let color = matched ? NSColor(calibratedRed: 0.38, green: 0.69, blue: 0.94, alpha: 0.9)
                             : NSColor(calibratedRed: 0.97, green: 0.44, blue: 0.44, alpha: 0.95)
         let rect = NSRect(x: x, y: y + 1, width: max(2, endX - x), height: lineHeight - 2)
@@ -229,11 +255,11 @@ extension TextCanvasView {
     // MARK: 血缘胶囊（对齐设计稿内联胶囊）
 
     enum PillMetric {
-        static let margin: CGFloat = 4       // mx-1
-        static let hPad: CGFloat = 8         // px-2
+        static let margin: CGFloat = 4
+        static let hPad: CGFloat = 8
         static let border: CGFloat = 1
-        static let icon: CGFloat = 12        // w-3
-        static let gap: CGFloat = 4          // gap-1
+        static let icon: CGFloat = 12
+        static let gap: CGFloat = 4
         static let titleFont = TFFont.mono(12)
         static let tagFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
 
@@ -244,7 +270,6 @@ extension TextCanvasView {
             (text as NSString).size(withAttributes: [.font: font]).width
         }
 
-        /// 胶囊总占宽（含左右 margin）；线程安全，布局线程也会调用
         static func width(title: String, tag: String?) -> CGFloat {
             let key = title + "\u{1}" + (tag ?? "")
             lock.lock()
@@ -277,14 +302,12 @@ extension TextCanvasView {
         return tinted
     }
 
-    /// 绘制一个内联胶囊：rounded-full / bg blue-500/10 / border blue-500/30 / 图标 + 标题 + #标签
     private func drawPill(_ span: LineageAnchor.Span, x: CGFloat, y: CGFloat, hovered: Bool) {
         let width = pillWidth(span)
         let rect = NSRect(x: x + PillMetric.margin, y: y + 2,
                           width: width - PillMetric.margin * 2, height: lineHeight - 4)
         let radius = rect.height / 2
 
-        // 悬停：pulse-blue（1.5s 循环，向外扩散 4px 的淡蓝光圈）
         if hovered {
             let p = CGFloat(ProcessInfo.processInfo.systemUptime.truncatingRemainder(dividingBy: 1.5) / 1.5)
             let spread = 4 * p
@@ -334,7 +357,7 @@ extension TextCanvasView {
         }
     }
 
-    // MARK: 血缘气泡（hover Tooltip：w-64 / #252526 / 淡入）
+    // MARK: 血缘气泡（hover Tooltip）
 
     func showHoverPill(docLine: Int, startCol: Int, clipID: String, rect: NSRect) {
         NSCursor.pointingHand.set()
@@ -370,14 +393,12 @@ extension TextCanvasView {
 
         let inset = LineageTooltip.inset
         let card = NSSize(width: size.width - inset * 2, height: size.height - inset * 2)
-        // top-full mt-2 left-0：位于胶囊正下方 8px，左对齐
         var cardX = rect.minX
         var cardY = rect.maxY + 8
         cardX = min(cardX, bounds.width - 8 - card.width)
         cardX = max(8, cardX)
-        // 下方放不下时翻到胶囊上方
-        if cardY + card.height > visibleRect.maxY {
-            cardY = max(visibleRect.minY + 4, rect.minY - 8 - card.height)
+        if cardY + card.height > bounds.maxY {
+            cardY = max(bounds.minY + 4, rect.minY - 8 - card.height)
         }
 
         let container = TooltipPassthroughView(frame: NSRect(x: cardX - inset, y: cardY - inset,
@@ -393,15 +414,8 @@ extension TextCanvasView {
         tooltipView = container
     }
 
-    /// 不可见字符渲染：空格 -> 中点，tab -> 箭头
-    /// 该视觉行是否是所在文档行的最后一段（用于画换行符标记）
-    private func isLastSegment(_ visualIndex: Int) -> Bool {
-        visualIndex + 1 >= visualLines.count || visualLines[visualIndex + 1].docLine != visualLines[visualIndex].docLine
-    }
-
-    private func drawInvisibles(in text: String, y: CGFloat, startX: CGFloat? = nil, lineEnd: Bool = false) {
+    private func drawInvisibles(in text: String, y: CGFloat, startX: CGFloat, lineEnd: Bool = false) {
         guard let store = store, store.showInvisibles else { return }
-        let originX = startX ?? gutter
         let attrs: [NSAttributedString.Key: Any] = [
             .font: monoFont(),
             .foregroundColor: TFNS.gutterText
@@ -412,23 +426,20 @@ extension TextCanvasView {
             if ch == " " {
                 let dot = "·" as NSString
                 let dotW = dot.size(withAttributes: attrs).width
-                dot.draw(at: NSPoint(x: originX + x + (chW - dotW) / 2, y: y + textYOffset), withAttributes: attrs)
+                dot.draw(at: NSPoint(x: startX + x + (chW - dotW) / 2, y: y + textYOffset), withAttributes: attrs)
             } else if ch == "\t" {
-                ("→" as NSString).draw(at: NSPoint(x: originX + x, y: y + textYOffset), withAttributes: attrs)
+                ("→" as NSString).draw(at: NSPoint(x: startX + x, y: y + textYOffset), withAttributes: attrs)
             }
             x += chW
         }
         if lineEnd {
-            // 换行符标记（与空格点、Tab 箭头同色）
-            ("↵" as NSString).draw(at: NSPoint(x: originX + x + 2, y: y + textYOffset), withAttributes: attrs)
+            ("↵" as NSString).draw(at: NSPoint(x: startX + x + 2, y: y + textYOffset), withAttributes: attrs)
         }
     }
 
-    func attributed(_ text: String, line: Int, startCol: Int = 0, font: NSFont) -> NSAttributedString {
+    func attributed(_ text: String, line: Int, startCol: Int = 0, font: NSFont, cachedFullText: String? = nil) -> NSAttributedString {
         guard let session = session else { return NSAttributedString(string: text) }
 
-        // 含血缘锚点的行：用等长空格遮蔽锚点语法后再做高亮，
-        // 避免锚点 URL 里的 `//` 被当成注释把整行后半段染灰（UTF-16 长度不变，NSRange 仍与原文对齐）
         var source = text
         if LineageAnchor.hasAnchor(text) {
             let masked = NSMutableString(string: text)
@@ -447,33 +458,36 @@ extension TextCanvasView {
         ])
 
         let isMarkedLine = (activeMarkedSpan?.docLine == line)
-        if (store?.enableSyntaxHighlight ?? true) && !isMarkedLine {
-            applyTokens(result, line: line, startCol: startCol, segment: source, font: font, session: session, palette: palette)
+        if (store?.enableSyntaxHighlight ?? true) && !isMarkedLine && !session.languageSpec.isPlainText {
+            applyTokens(result, line: line, startCol: startCol, segment: source,
+                        font: font, session: session, palette: palette, cachedFullText: cachedFullText)
         }
 
         return result
     }
 
-    /// 缩进参考线（预期 UI：.ig，每 4 列一条 1px、white/7%）
-    private func drawIndentGuides(vl: VisualLine, y: CGFloat, session: EditorSession) {
+    /// 缩进参考线
+    private func drawIndentGuides(vl: VisualLine, y: CGFloat, textOriginX: CGFloat, session: EditorSession) {
         guard vl.startCol == 0 else { return }
         let width = max(1, session.indentStyle.width)
         var cols = 0
         for ch in vl.text {
             if ch == " " { cols += 1 } else if ch == "\t" { cols += width } else { break }
         }
-        // 全空白行不画
-        if vl.text.allSatisfy({ $0 == " " || $0 == "\t" }) { return }
+        if cols == 0 || vl.text.allSatisfy({ $0 == " " || $0 == "\t" }) { return }
         let levels = cols / width
         guard levels > 0 else { return }
         let unit = charWidth(" ") * CGFloat(session.indentStyle.useSpaces ? width : 1)
         let color = TFNS.indentGuide
         for level in 0..<levels {
-            fillRect(NSRect(x: gutter + CGFloat(level) * unit, y: y, width: 1, height: lineHeight), color)
+            let x = textOriginX + CGFloat(level) * unit
+            if x >= gutterWidth {
+                fillRect(NSRect(x: x, y: y, width: 1, height: lineHeight), color)
+            }
         }
     }
 
-    private func drawSearchMatches(regex: NSRegularExpression, vl: VisualLine, y: CGFloat, current: Selection?) {
+    private func drawSearchMatches(regex: NSRegularExpression, vl: VisualLine, y: CGFloat, textOriginX: CGFloat, current: Selection?) {
         let text = vl.text
         guard !text.isEmpty else { return }
         let ns = text as NSString
@@ -481,8 +495,8 @@ extension TextCanvasView {
             guard match.range.length > 0, let range = Range(match.range, in: text) else { continue }
             let startCol = text.distance(from: text.startIndex, to: range.lowerBound)
             let endCol = text.distance(from: text.startIndex, to: range.upperBound)
-            let x = gutter + xOffset(for: startCol, in: text)
-            let endX = gutter + xOffset(for: endCol, in: text)
+            let x = textOriginX + xOffset(for: startCol, in: text)
+            let endX = textOriginX + xOffset(for: endCol, in: text)
             var isCurrent = false
             if let sel = current, sel.start.line == vl.docLine, sel.end.line == vl.docLine,
                sel.start.column == vl.startCol + startCol, sel.end.column == vl.startCol + endCol {
@@ -503,20 +517,24 @@ extension TextCanvasView {
     }
 
     private func searchRegex(for session: EditorSession) -> NSRegularExpression? {
-        // 与查找引擎使用同一套选项（区分大小写 / 全词 / 正则），保证高亮与结果一致
         return (try? SearchEngine.makeMatcher(query: session.query, replacement: "", options: session.searchOptions))?.regex
     }
 
-    /// 用整行的词法结果着色：折行后的后续片段也能保持跨行状态（注释 / 字符串 / 围栏代码）
+    /// 用整行的词法结果着色（仅非纯文本语言触发）
     private func applyTokens(_ result: NSMutableAttributedString, line: Int, startCol: Int,
-                             segment: String, font: NSFont, session: EditorSession, palette: SyntaxPalette) {
-        guard session.languageSpec.isPlainText == false || !session.languageSpec.id.isEmpty else { return }
-        let fullText = session.file.lineText(at: line)
+                             segment: String, font: NSFont, session: EditorSession,
+                             palette: SyntaxPalette, cachedFullText: String? = nil) {
+        guard !session.languageSpec.isPlainText else { return }
+        let fullText = cachedFullText ?? session.file.lineText(at: line)
         let tokens = session.highlightTokens(forLine: line, text: fullText)
         guard !tokens.isEmpty else { return }
-        // 片段在整行中的 UTF-16 起点
-        let chars = Array(fullText)
-        let prefixLen = chars.prefix(startCol).reduce(0) { $0 + String($1).utf16.count }
+        let prefixLen: Int
+        if startCol == 0 {
+            prefixLen = 0
+        } else {
+            let chars = Array(fullText)
+            prefixLen = chars.prefix(startCol).reduce(0) { $0 + String($1).utf16.count }
+        }
         let segLen = (segment as NSString).length
         let segRange = NSRange(location: prefixLen, length: segLen)
         for token in tokens {
@@ -539,29 +557,6 @@ extension TextCanvasView {
             }
         }
     }
-
-    /// （旧）逐行正则高亮，已由 applyTokens 取代，保留仅供对照
-    private func applySyntaxHighlight(_ result: NSMutableAttributedString, text: String) {
-        guard text.utf16.count > 0 else { return }
-        let full = NSRange(text.startIndex..., in: text)
-
-        for m in SyntaxRegex.comment.matches(in: text, options: [], range: full) {
-            result.addAttribute(.foregroundColor, value: SyntaxColor.comment, range: m.range)
-        }
-        for m in SyntaxRegex.string.matches(in: text, options: [], range: full) {
-            result.addAttribute(.foregroundColor, value: SyntaxColor.string, range: m.range)
-        }
-        for m in SyntaxRegex.number.matches(in: text, options: [], range: full) {
-            result.addAttribute(.foregroundColor, value: SyntaxColor.number, range: m.range)
-        }
-        for m in SyntaxRegex.keyword.matches(in: text, options: [], range: full) {
-            result.addAttribute(.foregroundColor, value: SyntaxColor.keyword, range: m.range)
-        }
-        for m in SyntaxRegex.function.matches(in: text, options: [], range: full) {
-            result.addAttribute(.foregroundColor, value: SyntaxColor.function, range: m.range)
-        }
-    }
-
 }
 
 /// 血缘气泡容器：不拦截鼠标事件（pointer-events-none）

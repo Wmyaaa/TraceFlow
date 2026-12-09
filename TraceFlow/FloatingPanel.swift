@@ -1008,7 +1008,7 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
         if plainTextOnly {
             let pb = NSPasteboard.general
             pb.clearContents()
-            pb.setString(item.plain, forType: .string)
+            pb.setString(ClipTextSanitizer.stripBracketedPaste(item.plain), forType: .string)
         } else {
             writeToPasteboard(item)
         }
@@ -1066,7 +1066,7 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
         guard let item = store?.clips.first else { return }
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(item.plain, forType: .string)
+        pb.setString(ClipTextSanitizer.stripBracketedPaste(item.plain), forType: .string)
         NotificationCenter.default.post(name: ClipboardMonitor.didWriteSelfPasteboardNotification, object: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
             self?.postCommandV()
@@ -1119,7 +1119,7 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
             } else if let path = item.primaryPath {
                 pb.setString(path, forType: .string)
             } else {
-                pb.setString(item.plain, forType: .string)
+                pb.setString(ClipTextSanitizer.stripBracketedPaste(item.plain), forType: .string)
             }
         case .image:
             if let name = item.mediaFile,
@@ -1131,7 +1131,7 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
                     pb.setData(data, forType: .png)
                 }
             } else {
-                pb.setString(item.plain, forType: .string)
+                pb.setString(ClipTextSanitizer.stripBracketedPaste(item.plain), forType: .string)
             }
         case .richText, .html:
             let type: NSPasteboard.PasteboardType = item.kind == .richText ? .rtf : .html
@@ -1139,9 +1139,9 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
                let data = try? Data(contentsOf: AppPaths.mediaURL(name)) {
                 pb.setData(data, forType: type)
             }
-            pb.setString(item.plain, forType: .string)
+            pb.setString(ClipTextSanitizer.stripBracketedPaste(item.plain), forType: .string)
         default:
-            pb.setString(item.plain, forType: .string)
+            pb.setString(ClipTextSanitizer.stripBracketedPaste(item.plain), forType: .string)
         }
     }
 }
@@ -2510,6 +2510,7 @@ private struct ClipQuickLookView: View {
     @State private var showCheckerboard = true
     @State private var useMonospace = true
     @State private var findText = ""
+    @State private var showNonPrintable = false
 
     private var identity: AppVisualIdentity {
         AppIconCache.shared.identity(bundleID: item.sourceBundleID, appName: item.sourceName)
@@ -2672,6 +2673,7 @@ private struct ClipQuickLookView: View {
             }
         } else {
             VStack(spacing: 0) {
+                let nonPrintableCnt = ClipTextSanitizer.nonPrintableCount(in: item.plain)
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.caption).foregroundColor(.secondary)
                     TextField("在正文内查找…", text: $findText)
@@ -2684,6 +2686,23 @@ private struct ClipQuickLookView: View {
                             .foregroundColor(.secondary)
                     }
                     Spacer()
+                    if nonPrintableCnt > 0 {
+                        HStack(spacing: 4) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 10))
+                            Text("含 \(nonPrintableCnt) 个不可打印字符")
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                        .foregroundColor(.orange)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.orange.opacity(0.14)))
+                        .help("检测到控制字符或零宽字符（如终端转义符 ESC / 零宽空格等），勾选右侧开关可查看具体位置")
+
+                        Toggle("显示不可打印字符", isOn: $showNonPrintable)
+                            .toggleStyle(.checkbox)
+                            .font(.system(size: 11.5))
+                    }
                     Toggle("等宽字体", isOn: $useMonospace)
                         .toggleStyle(.checkbox)
                         .font(.system(size: 11.5))
@@ -2692,8 +2711,8 @@ private struct ClipQuickLookView: View {
                 .padding(.vertical, 8)
                 Divider()
                 ScrollView {
-                    Text(item.plain)
-                        .font(useMonospace ? .system(size: 12.5, design: .monospaced) : .system(size: 13))
+                    Text(showNonPrintable ? ClipTextSanitizer.visualized(item.plain) : item.plain)
+                        .font((useMonospace || showNonPrintable) ? .system(size: 12.5, design: .monospaced) : .system(size: 13))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
@@ -3214,5 +3233,72 @@ private struct ClipTagFilterPopover: View {
         }
         .padding(horizontalPadding)
         .frame(width: popoverWidth)
+    }
+}
+
+
+// MARK: - 剪贴板文本清洗与不可打印字符检测（过滤终端 Bracketed Paste 序列并支持预览可视化）
+
+private enum ClipTextSanitizer {
+    /// 移除终端 Bracketed Paste 包装序列（\e[200~ / \e[201~ 及 8-bit CSI 形式），保留干净原文
+    static func stripBracketedPaste(_ text: String) -> String {
+        guard text.contains("200~") || text.contains("201~") else { return text }
+        var result = text
+        for token in ["\u{001B}[200~", "\u{001B}[201~", "\u{009B}200~", "\u{009B}201~"] {
+            result = result.replacingOccurrences(of: token, with: "")
+        }
+        return result
+    }
+
+    static func isNonPrintable(_ scalar: Unicode.Scalar) -> Bool {
+        let v = scalar.value
+        // 放行常规换行、回车、制表符
+        if v == 0x09 || v == 0x0A || v == 0x0D { return false }
+        // ASCII 控制字符 (0x00..0x1F) 与 DEL (0x7F)
+        if v < 0x20 || v == 0x7F { return true }
+        // C1 控制字符 (0x80..0x9F)
+        if v >= 0x80 && v <= 0x9F { return true }
+        // 零宽字符 / BOM / 方向控制符
+        if (v >= 0x200B && v <= 0x200F)
+            || (v >= 0x202A && v <= 0x202E)
+            || v == 0x2060
+            || v == 0xFEFF {
+            return true
+        }
+        return false
+    }
+
+    static func nonPrintableCount(in text: String) -> Int {
+        var count = 0
+        for scalar in text.unicodeScalars {
+            if isNonPrintable(scalar) { count += 1 }
+        }
+        return count
+    }
+
+    /// 将不可打印字符转换为可读标记（如 [ESC]、[NUL]、[ZWSP]、[BOM]）用于快速预览排查
+    static func visualized(_ text: String) -> String {
+        var out = ""
+        out.reserveCapacity(text.count)
+        for scalar in text.unicodeScalars {
+            if isNonPrintable(scalar) {
+                switch scalar.value {
+                case 0x00: out += "[NUL]"
+                case 0x07: out += "[BEL]"
+                case 0x08: out += "[BS]"
+                case 0x1B: out += "[ESC]"
+                case 0x7F: out += "[DEL]"
+                case 0x200B: out += "[ZWSP]"
+                case 0x200C: out += "[ZWNJ]"
+                case 0x200D: out += "[ZWJ]"
+                case 0xFEFF: out += "[BOM]"
+                default:
+                    out += String(format: "[U+%04X]", scalar.value)
+                }
+            } else {
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
     }
 }

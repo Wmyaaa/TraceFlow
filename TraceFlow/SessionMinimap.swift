@@ -86,7 +86,8 @@ struct SessionMinimapView: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         session.scroll(to: line(atY: value.location.y, total: total,
-                                                content: content, sliderH: sliderH))
+                                                content: content, sliderH: sliderH),
+                                       animated: false)
                     }
             )
         }
@@ -99,7 +100,7 @@ struct SessionMinimapView: View {
 
     private func drawBlocks(_ context: inout GraphicsContext, size: CGSize, total: Int) {
         let rows = max(1, Int((size.height - topPad) / rowPitch))
-        let key = "\(session.id)-\(session.revision)-\(total)-\(rows)"
+        let key = "\(session.id)-\(session.contentRevision)-\(total)-\(rows)"
         if cache.key != key {
             rebuild(total: total, rows: rows)
             cache.key = key
@@ -133,7 +134,8 @@ struct SessionMinimapView: View {
         bars.reserveCapacity(used)
         for row in 0..<used {
             let line = used >= total ? row : Int(Double(row) * Double(total) / Double(used))
-            let text = session.file.lineText(at: line)
+            let rawText = session.file.lineText(at: line)
+            let text = rawText.count > 120 ? String(rawText.prefix(120)) : rawText
             let trimmed = text.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
             let (color, _) = classify(trimmed, original: text)

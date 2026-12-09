@@ -18,12 +18,12 @@ struct EditorWorkspace: View {
     @State private var completionQuery = ""
     @State private var showReferenceDrawer = false
     @State private var showSearch = false
+    @State private var searchFocusToken = 0
     @AppStorage("tf.sidebarVisible") private var sidebarVisible = true
     @State private var leftDockTab: Int = 0   // 0: 元件库（仅画板标签）, 1: 工作区文件树
     @State private var showResults = false
     @State private var folderMode = false
     @StateObject private var folderSearch = FolderSearchModel()
-    @State private var showMenu = false
     @State private var statusPopup: StatusPopup? = nil
     @State private var detectedIndentLabel = ""
     @FocusState private var gotoFocused: Bool
@@ -33,6 +33,12 @@ struct EditorWorkspace: View {
 
     var body: some View {
         mainBody
+            .onAppear {
+                WorkspaceMenuBridge.shared.toggleSearch = {
+                    if showSearch { showSearch = false } else { openSearch(folder: false) }
+                }
+                WorkspaceMenuBridge.shared.openReferenceDrawer = { showReferenceDrawer = true }
+            }
             .overlayPreferenceValue(StatusChipAnchorKey.self) { anchors in
                 GeometryReader { geo in
                     statusPopupLayer(geo: geo, anchors: anchors)
@@ -171,6 +177,8 @@ struct EditorWorkspace: View {
                     Button("") { openSearch(folder: false) }
                         .keyboardShortcut("f", modifiers: .command)
                     Button("") { openSearch(folder: false) }
+                        .keyboardShortcut("f", modifiers: .control)
+                    Button("") { openSearch(folder: false) }
                         .keyboardShortcut("f", modifiers: [.command, .option])
                     Button("") { openSearch(folder: true) }
                         .keyboardShortcut("f", modifiers: [.command, .shift])
@@ -225,10 +233,10 @@ struct EditorWorkspace: View {
 
     // MARK: 标签栏（40px / #181818；激活标签顶部 2px 蓝线）
 
-    private let tabMinWidth: CGFloat = 110
+    private let tabMinWidth: CGFloat = 54
     private let tabMaxWidth: CGFloat = 220
 
-    /// 标签自适应：空间够用时 220px，不够时均分收缩，最小 110px；再多才横向滚动
+    /// 标签自适应：默认占满窗口标签栏可用宽度（单标签上限 220px），占满后按比例均分缩小，最小保留文件图标与关闭按钮（54px），超出后再横向滚动
     private func tabWidth(available: CGFloat, count: Int) -> CGFloat {
         guard count > 0 else { return tabMaxWidth }
         return min(tabMaxWidth, max(tabMinWidth, available / CGFloat(count)))
@@ -248,6 +256,8 @@ struct EditorWorkspace: View {
         HStack(spacing: 0) {
             // 方案 A：自绘原生风格红黄绿按钮（垂直居中，绿灯单击系统全屏，悬停/右键分屏与跨屏移动）
             CustomTrafficLightsView()
+                .fixedSize()
+                .layoutPriority(2)
 
             // 工作区折叠/展开按钮（⌘B）：固定尺寸与高优先级，避免折叠 HSplitView 时被挤压
             Button {
@@ -270,124 +280,64 @@ struct EditorWorkspace: View {
             .layoutPriority(2)
             .padding(.trailing, 8)
 
-            GeometryReader { geo in
-                let width = tabWidth(available: geo.size.width, count: tabs.sessions.count)
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 0) {
-                            ForEach(tabs.sessions) { session in
-                                EditorTabItem(session: session,
-                                              isActive: session.id == tabs.activeID,
-                                              tabs: tabs,
-                                              onSelect: { tabs.activeID = session.id },
-                                              onClose: { tabs.close(id: session.id) })
-                                    .frame(width: width)
-                                    .id(session.id)
-                                    .onDrag { NSItemProvider(object: session.id as NSString) }
-                                    .onDrop(of: [.text], isTargeted: nil) { providers in
-                                        guard let provider = providers.first else { return false }
-                                        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-                                            guard let dragged = object as? String else { return }
-                                            DispatchQueue.main.async { tabs.moveTab(id: dragged, before: session.id) }
+            if !tabs.sessions.isEmpty {
+                GeometryReader { geo in
+                    let width = tabWidth(available: geo.size.width, count: tabs.sessions.count)
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 0) {
+                                ForEach(tabs.sessions) { session in
+                                    EditorTabItem(session: session,
+                                                  isActive: session.id == tabs.activeID,
+                                                  tabWidth: width,
+                                                  tabs: tabs,
+                                                  onSelect: { tabs.activeID = session.id },
+                                                  onClose: { tabs.close(id: session.id) })
+                                        .frame(width: width)
+                                        .id(session.id)
+                                        .onDrag { NSItemProvider(object: session.id as NSString) }
+                                        .onDrop(of: [.text], isTargeted: nil) { providers in
+                                            guard let provider = providers.first else { return false }
+                                            _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+                                                guard let dragged = object as? String else { return }
+                                                DispatchQueue.main.async { tabs.moveTab(id: dragged, before: session.id) }
+                                            }
+                                            return true
                                         }
-                                        return true
-                                    }
+                                }
                             }
                         }
+                        .onChange(of: tabs.activeID) { id in scrollToActive(proxy, id) }
+                        .onChange(of: tabs.sessions.count) { _ in scrollToActive(proxy, tabs.activeID) }
                     }
-                    .onChange(of: tabs.activeID) { id in scrollToActive(proxy, id) }
-                    .onChange(of: tabs.sessions.count) { _ in scrollToActive(proxy, tabs.activeID) }
                 }
+                // layoutPriority(1) 确保标签区优先占满窗口标签栏全部可用宽度，不再与右侧拖动区 50/50 平分
+                .frame(maxWidth: CGFloat(tabs.sessions.count) * tabMaxWidth)
+                .frame(height: 40)
+                .layoutPriority(1)
             }
-            // 标签少时区域刚好贴合标签，让「+」紧跟最后一个标签；标签多时占满剩余宽度
-            .frame(maxWidth: CGFloat(max(1, tabs.sessions.count)) * tabMaxWidth)
-            .frame(height: 40)
 
-            // 「+」紧跟在最后一个标签页右侧，高度与行内垂直位置保持不变
+            // 「+」紧跟在最后一个标签页右侧（无标签时直接紧贴左侧按钮），高度与行内垂直位置保持不变
             TabPlusButton { tabs.openNewUntitled() }
                 .fixedSize()
                 .layoutPriority(2)
-                .padding(.leading, 6)
+                .padding(.leading, tabs.sessions.isEmpty ? 0 : 6)
 
-            // 窗口拖动绑定在「+」按钮与右侧操作区之间的空白处
+            // 窗口拖动绑定在「+」按钮与右侧操作区之间的空白处（保留最小 24pt 可拖动区）
             WindowDragArea()
-                .frame(minWidth: 16, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 24, maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack(spacing: 12) {
-                if tabs.active?.isDiagram != true {
-                    HeaderIconButton(symbol: "magnifyingglass", help: "搜索 / 替换 (⌘F)") {
-                        showSearch.toggle()
-                    }
+            if tabs.active?.isDiagram != true {
+                HeaderIconButton(symbol: "magnifyingglass", help: "搜索 / 替换 (⌘F / ⌃F)") {
+                    if showSearch { showSearch = false } else { openSearch(folder: false) }
                 }
-                HeaderIconButton(symbol: "slider.horizontal.3", help: "菜单") {
-                    showMenu.toggle()
-                }
-                .popover(isPresented: $showMenu, arrowEdge: .bottom) { menuPanel }
+                .fixedSize()
+                .layoutPriority(2)
+                .padding(.trailing, 16)
             }
-            .fixedSize()
-            .layoutPriority(2)
-            .padding(.trailing, 16)
         }
         .frame(height: 40)
         .background(TF.chromeBG)
-    }
-
-    // MARK: 右上角菜单面板（承接原工具栏的全部功能）
-
-    private func runMenu(_ action: @escaping () -> Void) {
-        showMenu = false
-        DispatchQueue.main.async { action() }
-    }
-
-    private var menuPanel: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(DocumentKind.allCases) { kind in
-                TFMenuRow(symbol: "plus", title: "新建 \(kind.label)",
-                          shortcut: kind == .markdown ? "⌘T" : nil) {
-                    runMenu { tabs.openNew(ext: kind.rawValue) }
-                }
-            }
-            TFMenuDivider()
-            TFMenuRow(symbol: "doc", title: "打开文件…", shortcut: "⌘O") { runMenu { openFile() } }
-            TFMenuRow(symbol: "folder.badge.plus", title: "添加工作文件夹…") { runMenu { onOpenFolder() } }
-            if tabs.workspaceURL != nil, let onCloseWorkspace {
-                TFMenuRow(symbol: "folder.badge.minus", title: "关闭全部工作区") { runMenu { onCloseWorkspace() } }
-            }
-            TFMenuRow(symbol: "sidebar.left", title: sidebarVisible ? "折叠工作区" : "展开工作区", shortcut: "⌘B", checked: sidebarVisible) {
-                runMenu { sidebarVisible.toggle() }
-            }
-            TFMenuRow(symbol: "square.and.arrow.down", title: "保存", shortcut: "⌘S") {
-                runMenu { tabs.active?.save() }
-            }
-            if let session = tabs.active, !session.isDiagram {
-                TFMenuDivider()
-                TFMenuRow(symbol: "link.badge.plus", title: "引用剪贴板") {
-                    runMenu { showReferenceDrawer = true }
-                }
-                TFMenuRow(symbol: "magnifyingglass", title: "搜索 / 替换", shortcut: "⌘F") {
-                    runMenu { showSearch.toggle() }
-                }
-                TFMenuDivider()
-                TFMenuRow(symbol: "list.bullet.indent", title: "大纲", checked: session.showOutline) {
-                    session.showOutline.toggle()
-                }
-                TFMenuRow(symbol: "doc.richtext", title: "Markdown 预览", checked: session.showPreview) {
-                    session.showPreview.toggle()
-                }
-                TFMenuRow(symbol: "sidebar.right", title: "Minimap", checked: session.showMinimap) {
-                    session.showMinimap.toggle()
-                }
-            }
-            TFMenuDivider()
-            TFMenuRow(symbol: "rectangle.bottomthird.inset.filled", title: "悬浮面板", shortcut: "⌥V") {
-                runMenu { onTogglePanel() }
-            }
-            TFMenuRow(symbol: "arrow.clockwise", title: "刷新条目与离线状态") { runMenu { onRefresh() } }
-            TFMenuRow(symbol: "gear", title: "设置…") { runMenu { onShowSettings() } }
-        }
-        .padding(6)
-        .frame(width: 236)
-        .background(TF.popover)
     }
 
     private func openFile() { tabs.openPanel() }
@@ -395,6 +345,7 @@ struct EditorWorkspace: View {
     private func openSearch(folder: Bool) {
         folderMode = folder
         showSearch = true
+        searchFocusToken &+= 1
         if !folder { tabs.active?.useSelectionForSearch() }
         if !(tabs.active?.query.isEmpty ?? true) && !folder { tabs.active?.search() }
     }
@@ -446,6 +397,7 @@ struct EditorWorkspace: View {
                                           set: { tabs.active?.query = $0
                                                  if !folderMode { tabs.active?.search() } }),
                             mono: true, emphasized: true,
+                            focusToken: searchFocusToken,
                             onSubmit: { if folderMode { runSearch() } else { tabs.active?.findNext(forward: true) } })
                 SearchToggle(title: "Aa", help: "区分大小写", isOn: optionBinding(\.caseSensitive))
                 SearchToggle(title: "全词", help: "全词匹配", isOn: optionBinding(\.wholeWord))
@@ -603,23 +555,7 @@ struct EditorWorkspace: View {
                           onOpenFile: { url in tabs.open(url: url) })
                 .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
 
-            if let progress = session.loadProgress {
-                VStack(spacing: 10) {
-                    ProgressView(value: progress)
-                        .progressViewStyle(.linear)
-                        .frame(width: 280)
-                    Text("正在加载… \(Int(progress * 100))%")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .padding(18)
-                .frame(width: 320)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(TF.popover)
-                        .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 6)
-                )
-            }
+
         }
     }
 
@@ -649,8 +585,19 @@ struct EditorWorkspace: View {
     }
 
     private func statusBar(_ session: EditorSession) -> some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 16) {
+        let stats = session.charStats
+        let statsChipTitle: String = {
+            if !session.charStatsReady { return "字数统计中…" }
+            return "有效 \(DialogFormat.number(stats.effectiveCount)) · 总字数 \(DialogFormat.number(stats.totalCount))"
+        }()
+        let statsHelpText: String = {
+            if !session.charStatsReady { return "正在后台统计文档有效字符与总字数…" }
+            return "有效字符（不含空白与不可打印字符）：\(DialogFormat.number(stats.effectiveCount))\n"
+                + "所有字数（含可见、空白、换行与不可打印字符）：\(DialogFormat.number(stats.totalCount))\n"
+                + "空白与换行：\(DialogFormat.number(stats.whitespaceCount)) · 不可打印字符：\(DialogFormat.number(stats.nonPrintableCount)) · 总行数：\(DialogFormat.number(session.file.lineCount))"
+        }()
+        return HStack(spacing: 0) {
+            HStack(spacing: 10) {
                 if let cursor = session.cursors.first {
                     StatusChip(title: "Ln \(cursor.line + 1), Col \(cursor.column + 1)"
                                 + (session.selectionSummary.map { " · \($0)" } ?? "") + " ▾",
@@ -658,16 +605,16 @@ struct EditorWorkspace: View {
                         .padding(.leading, -6)
                 }
                 let lineage = lineageCount(session)
-                HStack(spacing: 4) {
-                    if lineage > 0 {
+                if lineage > 0 {
+                    HStack(spacing: 4) {
                         Image(systemName: "link")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(TF.blue400)
+                        Text("\(lineage) 处血缘")
                     }
-                    Text("\(lineage) 处血缘引用")
                 }
             }
-            Spacer()
+            Spacer(minLength: 8)
             HStack(spacing: 6) {
                 StatusChip(title: "\(session.indentStyle.label) ▾", kind: .indent,
                            active: statusPopup == .indent) { togglePopup(.indent, session) }
@@ -678,7 +625,14 @@ struct EditorWorkspace: View {
                            tint: session.format.isMixedEOL ? TF.amber : nil) { togglePopup(.eol, session) }
                 StatusChip(title: "\(StatusLanguage.title(session.languageSpec)) ▾", kind: .language,
                            active: statusPopup == .language) { togglePopup(.language, session) }
-                Text(session.file.byteCount.tfBytes()).padding(.leading, 8)
+                Text(session.file.byteCount.tfBytes()).padding(.horizontal, 4)
+                StatusChip(title: statsChipTitle,
+                           kind: .stats,
+                           active: statusPopup == .stats,
+                           tint: stats.nonPrintableCount > 0 ? TF.amber : nil) {
+                    togglePopup(.stats, session)
+                }
+                .help(statsHelpText)
             }
         }
         .font(.system(size: 11.5))
@@ -712,6 +666,7 @@ struct EditorWorkspace: View {
     private func popupWidth(_ popup: StatusPopup) -> CGFloat {
         switch popup {
         case .goto: return 230
+        case .stats: return 260
         case .indent: return 250
         case .encoding: return 272
         case .eol, .language: return 232
@@ -745,11 +700,50 @@ struct EditorWorkspace: View {
     private func statusPopupBody(_ popup: StatusPopup, _ session: EditorSession) -> some View {
         switch popup {
         case .goto: gotoMenu(session)
+        case .stats: statsMenu(session)
         case .indent: indentMenu(session)
         case .encoding: encodingMenu(session)
         case .eol: eolMenu(session)
         case .language: languageMenu(session)
         }
+    }
+
+    private func statsMenu(_ session: EditorSession) -> some View {
+        let s = session.charStats
+        let selStats: DocumentCharacterStats? = session.hasSelection ? DocumentCharacterStats.measure(session.selectedText()) : nil
+        return VStack(alignment: .leading, spacing: 0) {
+            PopHeader("文档字数统计")
+            statsRow(label: "有效字符（不含空白/不可打印）", value: DialogFormat.number(s.effectiveCount))
+            statsRow(label: "所有字数（含可见与不可见字符）", value: DialogFormat.number(s.totalCount), strong: true)
+            PopSeparator()
+            statsRow(label: "空白与换行字符", value: DialogFormat.number(s.whitespaceCount))
+            statsRow(label: "不可打印控制字符",
+                     value: DialogFormat.number(s.nonPrintableCount),
+                     valueColor: s.nonPrintableCount > 0 ? TF.amber : nil)
+            statsRow(label: "总行数", value: DialogFormat.number(session.file.lineCount))
+            statsRow(label: "文件体积", value: session.file.byteCount.tfBytes())
+            if let sel = selStats {
+                PopSeparator()
+                PopHeader("当前选中区域")
+                statsRow(label: "选中有效字符", value: DialogFormat.number(sel.effectiveCount))
+                statsRow(label: "选中总字数", value: DialogFormat.number(sel.totalCount))
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func statsRow(label: String, value: String, strong: Bool = false, valueColor: Color? = nil) -> some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 11.5))
+                .foregroundColor(strong ? TF.inkStrong : TF.inkMuted)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.system(size: 11.5, weight: strong ? .semibold : .regular, design: .monospaced))
+                .foregroundColor(valueColor ?? (strong ? TF.inkStrong : TF.ink))
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 24)
     }
 
     @ViewBuilder
@@ -1035,6 +1029,7 @@ struct EditorWorkspace: View {
 private struct EditorTabItem: View {
     @ObservedObject var session: EditorSession
     let isActive: Bool
+    let tabWidth: CGFloat
     let tabs: EditorTabs
     let onSelect: () -> Void
     let onClose: () -> Void
@@ -1049,23 +1044,29 @@ private struct EditorTabItem: View {
 
     var body: some View {
         let glyph = fileGlyph(for: session.title)
-        HStack(spacing: 8) {
-            // 选中手势只作用于标题区域（撑满除关闭按钮外的全部宽度）
-            HStack(spacing: 8) {
+        let iconOnly = tabWidth < 74
+        let compact = tabWidth < 104
+        HStack(spacing: iconOnly ? 2 : (compact ? 4 : 6)) {
+            // 选中手势只作用于图标与标题区域（撑满除关闭按钮外的全部宽度）
+            HStack(spacing: compact ? 4 : 7) {
                 Image(systemName: glyph.symbol)
                     .font(.system(size: 12))
                     .foregroundColor(glyph.color)
-                Text(session.title)
-                    .font(.system(size: 13))
-                    .strikethrough(session.diskStatus == .deleted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if session.isReadOnlyOnDisk {
-                    Image(systemName: "lock.fill").font(.system(size: 9))
-                        .help("文件不可写：保存时将另存为")
-                }
-                if session.diskStatus == .deleted {
-                    Text("已删除").font(.system(size: 10)).foregroundColor(TF.amber)
+                    .frame(width: 14, alignment: .center)
+                    .fixedSize()
+                if !iconOnly {
+                    Text(session.title)
+                        .font(.system(size: 12.5))
+                        .strikethrough(session.diskStatus == .deleted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if !compact && session.isReadOnlyOnDisk {
+                        Image(systemName: "lock.fill").font(.system(size: 9))
+                            .help("文件不可写：保存时将另存为")
+                    }
+                    if !compact && session.diskStatus == .deleted {
+                        Text("已删除").font(.system(size: 10)).foregroundColor(TF.amber)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -1075,8 +1076,8 @@ private struct EditorTabItem: View {
             closeButton
         }
         .foregroundColor(isActive ? TF.inkStrong : TF.inkSubtle)
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
+        .padding(.leading, iconOnly ? 8 : (compact ? 8 : 12))
+        .padding(.trailing, iconOnly ? 5 : (compact ? 4 : 6))
         .frame(maxHeight: .infinity)
         .background(background)
         .overlay(alignment: .top) {
@@ -1084,6 +1085,7 @@ private struct EditorTabItem: View {
         }
         .overlay(alignment: .trailing) { Rectangle().fill(TF.tabBorder).frame(width: 1) }
         .contentShape(Rectangle())
+        .help(session.title)
         .onHover { hovering = $0 }
         .animation(.easeInOut(duration: 0.15), value: hovering)
         .contextMenu { tabMenu }
@@ -1419,6 +1421,7 @@ private struct SearchField: View {
     @Binding var text: String
     var mono: Bool
     var emphasized: Bool
+    var focusToken: Int? = nil
     var onSubmit: (() -> Void)?
     @FocusState private var focused: Bool
 
@@ -1433,6 +1436,16 @@ private struct SearchField: View {
             .overlay(RoundedRectangle(cornerRadius: 6)
                 .stroke((emphasized || focused) ? TF.blue500 : TF.surfaceHover, lineWidth: 1))
             .focused($focused)
+            .onAppear {
+                if focusToken != nil {
+                    DispatchQueue.main.async { focused = true }
+                }
+            }
+            .onChange(of: focusToken) { _ in
+                if focusToken != nil {
+                    DispatchQueue.main.async { focused = true }
+                }
+            }
             .onSubmit { onSubmit?() }
     }
 }
@@ -1485,7 +1498,7 @@ private struct SearchSegButton: View {
 
 // MARK: - 状态栏芯片与弹出菜单组件（预期 UI：StatusBar）
 
-enum StatusPopup: Hashable { case goto, indent, encoding, eol, language }
+enum StatusPopup: Hashable { case goto, stats, indent, encoding, eol, language }
 
 private struct StatusChipAnchorKey: PreferenceKey {
     static var defaultValue: [StatusPopup: Anchor<CGRect>] = [:]

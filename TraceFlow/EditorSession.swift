@@ -45,6 +45,18 @@ struct CompletionRequest: Identifiable {
 
 enum MoveDirection { case up, down, left, right }
 
+/// 增量排版变更记录：驱动 TextCanvasView 对大文件做 O(变更行数) 原地增量更新，避免全量重排
+enum LayoutDeltaStep {
+    case replaceLine(Int)
+    case insertLine(Int)
+    case deleteLine(Int)
+}
+
+struct LayoutDeltaBatch {
+    let targetContentRevision: Int
+    let steps: [LayoutDeltaStep]
+}
+
 // MARK: - 编辑操作（撤销 / 重做 / 格式变更）
 
 struct EditAction {
@@ -236,8 +248,16 @@ final class EditorSession: ObservableObject, Identifiable {
     }
     @Published var status = "就绪"
     @Published var revision = 0
+    /// 文档字数统计：有效字符、总字数（含可见/空白/换行/不可打印字符）
+    @Published var charStats = DocumentCharacterStats()
+    @Published var charStatsReady = false
     @Published var scrollLine = 0
     @Published var scrollToken = 0
+    var scrollAnimated = false
+    /// 直连画布的同步滚动通道（Minimap 快速拖动时直接驱动视口重绘，无需等待整棵 SwiftUI 视图树重排）
+    var onDirectScroll: ((_ docLine: Int, _ animated: Bool) -> Void)? = nil
+    /// 最近几次内容变更的行级增量记录（供 TextCanvasView 原地增量更新软换行布局）
+    private(set) var recentLayoutDeltas: [LayoutDeltaBatch] = []
     /// 大文件后台布局进度（0~1）；nil 表示未在加载
     @Published var loadProgress: Double? = nil
     @Published var completion: CompletionRequest?
@@ -296,6 +316,8 @@ final class EditorSession: ObservableObject, Identifiable {
     private let asyncStateLock = NSLock()
     private var searchGeneration = 0
     private var replaceCancelled = false
+    private var charStatsGeneration = 0
+    private var charStatsWorkItem: DispatchWorkItem?
 
     weak var store: Store?
 
@@ -319,9 +341,12 @@ final class EditorSession: ObservableObject, Identifiable {
     }
 
     func highlightTokens(forLine line: Int, text: String) -> [HighlightToken] {
+        guard !languageSpec.isPlainText else { return [] }
         let state = highlight
         if state.spec.id != languageSpec.id { rebuildHighlight() }
-        return highlight.tokens(forLine: line, text: text, lineProvider: { [file] in file.lineText(at: $0) })
+        return highlight.tokens(forLine: line, text: text,
+                                lineProvider: { [file] in file.lineText(at: $0) },
+                                maxScanLines: 2500)
     }
 
     // MARK: 磁盘同步（方案 7.1 / 7.4）
@@ -389,6 +414,13 @@ final class EditorSession: ObservableObject, Identifiable {
             }
         }
 
+        if largeFile.byteCount <= 262_144, let stats = largeFile.computeCharacterStats() {
+            self.charStats = stats
+            self.charStatsReady = true
+        } else {
+            self.scheduleCharStatsRecount(delay: 0)
+        }
+
         if forceDiagram || url.pathExtension.lowercased() == "tfflow" {
             let rawData = try? Data(contentsOf: url)
             let diag = DiagramSession(data: rawData, documentID: self.documentID, store: store)
@@ -451,7 +483,7 @@ final class EditorSession: ObservableObject, Identifiable {
         guard !action.steps.isEmpty else { return }
         // 是否并入栈顶：必须在 apply（会改选区）与清空 redo 之前判断
         let mergeTarget: EditAction? = clearUndo ? nil : coalescingTarget(for: action)
-        apply(action, reverse: false)
+        let deltaSteps = apply(action, reverse: false)
         coalesceBarrier = false
 
         if clearUndo {
@@ -482,7 +514,19 @@ final class EditorSession: ObservableObject, Identifiable {
         updateDirtyFlag()
         status = statusMessage ?? "有未保存的修改"
         contentRevision += 1
+        recordLayoutDelta(deltaSteps)
         revision += 1
+    }
+
+    private func recordLayoutDelta(_ steps: [LayoutDeltaStep]?) {
+        if let steps {
+            recentLayoutDeltas.append(LayoutDeltaBatch(targetContentRevision: contentRevision, steps: steps))
+            if recentLayoutDeltas.count > 24 {
+                recentLayoutDeltas.removeFirst(recentLayoutDeltas.count - 24)
+            }
+        } else {
+            recentLayoutDeltas.removeAll()
+        }
     }
 
     // MARK: 撤销合并（方案 5.4）
@@ -539,47 +583,74 @@ final class EditorSession: ObservableObject, Identifiable {
 
     func undo() {
         guard let action = undoStack.popLast() else { status = "没有可撤销的操作"; return }
-        apply(action, reverse: true)
+        let deltaSteps = apply(action, reverse: true)
         redoStack.append(action)
         coalesceBarrier = true
         updateDirtyFlag()
         status = "已撤销"
         contentRevision += 1
+        recordLayoutDelta(deltaSteps)
         revision += 1
     }
 
     func redo() {
         guard let action = redoStack.popLast() else { status = "没有可重做的操作"; return }
-        apply(action, reverse: false)
+        let deltaSteps = apply(action, reverse: false)
         undoStack.append(action)
         coalesceBarrier = true
         updateDirtyFlag()
         status = "已重做"
         contentRevision += 1
+        recordLayoutDelta(deltaSteps)
         revision += 1
     }
 
-    private func apply(_ action: EditAction, reverse: Bool) {
+    @discardableResult
+    private func apply(_ action: EditAction, reverse: Bool) -> [LayoutDeltaStep]? {
         let steps = reverse ? Array(action.steps.reversed()) : action.steps
+        let trackDelta = steps.count <= 500
+        var deltaSteps: [LayoutDeltaStep] = []
+        if trackDelta { deltaSteps.reserveCapacity(steps.count) }
         var firstTouchedLine = Int.max
+        var canIncrementalStats = charStatsReady && trackDelta
+        var nextStats = charStats
+        let eolDelta = DocumentCharacterStats.eolStats(for: format.eol)
         defer { if firstTouchedLine != Int.max { highlight.invalidate(fromLine: firstTouchedLine) } }
         for step in steps {
             switch step.kind {
             case .replaceLine(let line, let before, let after):
                 firstTouchedLine = min(firstTouchedLine, line)
-                file.setLine(line, text: reverse ? before : after)
+                let newText = reverse ? before : after
+                let oldText = reverse ? after : before
+                file.setLine(line, text: newText)
                 if !addedLines.contains(line) { modifiedLines.insert(line) }
+                if trackDelta { deltaSteps.append(.replaceLine(line)) }
+                if canIncrementalStats {
+                    nextStats.subtract(DocumentCharacterStats.measure(oldText))
+                    nextStats.add(DocumentCharacterStats.measure(newText))
+                }
             case .insertLine(let line, let text):
                 firstTouchedLine = min(firstTouchedLine, line)
                 if reverse {
+                    let hadMultiple = file.lineCount > 1
                     file.deleteLine(at: line)
                     shiftLineSet(&addedLines, deletingAt: line)
                     shiftLineSet(&modifiedLines, deletingAt: line)
+                    if trackDelta { deltaSteps.append(.deleteLine(line)) }
+                    if canIncrementalStats {
+                        nextStats.subtract(DocumentCharacterStats.measure(text))
+                        if hadMultiple { nextStats.subtract(eolDelta) }
+                    }
                 } else {
                     file.insertLine(line, text: text)
                     shiftLineSet(&addedLines, insertingAt: line)
                     shiftLineSet(&modifiedLines, insertingAt: line)
                     addedLines.insert(line)
+                    if trackDelta { deltaSteps.append(.insertLine(line)) }
+                    if canIncrementalStats {
+                        nextStats.add(DocumentCharacterStats.measure(text))
+                        nextStats.add(eolDelta)
+                    }
                 }
             case .deleteLine(let line, let text):
                 firstTouchedLine = min(firstTouchedLine, line)
@@ -588,21 +659,83 @@ final class EditorSession: ObservableObject, Identifiable {
                     shiftLineSet(&addedLines, insertingAt: line)
                     shiftLineSet(&modifiedLines, insertingAt: line)
                     modifiedLines.insert(line)
+                    if trackDelta { deltaSteps.append(.insertLine(line)) }
+                    if canIncrementalStats {
+                        nextStats.add(DocumentCharacterStats.measure(text))
+                        nextStats.add(eolDelta)
+                    }
                 } else {
+                    let hadMultiple = file.lineCount > 1
                     file.deleteLine(at: line)
                     shiftLineSet(&addedLines, deletingAt: line)
                     shiftLineSet(&modifiedLines, deletingAt: line)
+                    if trackDelta { deltaSteps.append(.deleteLine(line)) }
+                    if canIncrementalStats {
+                        nextStats.subtract(DocumentCharacterStats.measure(text))
+                        if hadMultiple { nextStats.subtract(eolDelta) }
+                    }
                 }
             case .setFormat(let before, let after):
                 let target = reverse ? before : after
                 file.setFormat(target)
                 format = target
+                canIncrementalStats = false
             }
+        }
+        if canIncrementalStats {
+            charStats = nextStats
+        } else {
+            scheduleCharStatsRecount(delay: 0.15)
         }
         let restored: [Selection] = reverse
             ? (action.selectionsBefore ?? action.cursorsBefore.map { Selection(caret: $0) })
             : (action.selectionsAfter ?? action.cursorsAfter.map { Selection(caret: $0) })
         setSelections(restored, isEdit: true)
+        return trackDelta ? deltaSteps : nil
+    }
+
+    private func nextCharStatsGeneration() -> Int {
+        asyncStateLock.lock(); defer { asyncStateLock.unlock() }
+        charStatsGeneration += 1
+        return charStatsGeneration
+    }
+
+    private func isCurrentCharStatsGeneration(_ gen: Int) -> Bool {
+        asyncStateLock.lock(); defer { asyncStateLock.unlock() }
+        return charStatsGeneration == gen
+    }
+
+    /// 后台异步重新统计有效字符与总字数（防抖 + 取消旧任务，绝不阻塞主线程）
+    func scheduleCharStatsRecount(delay: TimeInterval = 0.1) {
+        charStatsWorkItem?.cancel()
+        let gen = nextCharStatsGeneration()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            let startRev = self.contentRevision
+            let fileRef = self.file
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                guard let self = self else { return }
+                let computed = fileRef.computeCharacterStats { [weak self] in
+                    guard let self = self else { return true }
+                    return !self.isCurrentCharStatsGeneration(gen)
+                }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.isCurrentCharStatsGeneration(gen) else { return }
+                    guard let stats = computed, self.contentRevision == startRev else {
+                        self.scheduleCharStatsRecount(delay: 0.2)
+                        return
+                    }
+                    self.charStats = stats
+                    self.charStatsReady = true
+                }
+            }
+        }
+        charStatsWorkItem = work
+        if delay <= 0 {
+            work.perform()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
     }
 
     func refreshOutline() {
@@ -1747,16 +1880,20 @@ final class EditorSession: ObservableObject, Identifiable {
     func jump(to line: Int) {
         let clamped = max(0, min(file.lineCount - 1, line))
         setSelections([Selection(caret: CursorPosition(line: clamped, column: 0))])
+        scrollAnimated = false
         scrollLine = clamped
         scrollToken += 1
+        onDirectScroll?(clamped, false)
         revision += 1
     }
 
-    func scroll(to line: Int) {
+    func scroll(to line: Int, animated: Bool = false) {
         let clamped = max(0, min(file.lineCount - 1, line))
         guard clamped != scrollLine else { return }
+        scrollAnimated = animated
         scrollLine = clamped
         scrollToken += 1
+        onDirectScroll?(clamped, animated)
     }
 
     // MARK: 搜索 / 替换（阶段一：单步撤销 + 大替换确认 + 纯文本字面量）
@@ -1883,8 +2020,10 @@ final class EditorSession: ObservableObject, Identifiable {
     /// 选中某个匹配并滚动到可见
     func select(match: SearchMatch) {
         setSelections([Selection(anchor: cursorPos(match.start), head: cursorPos(match.end))])
+        scrollAnimated = false
         scrollLine = max(0, match.start.line - 3)
         scrollToken += 1
+        onDirectScroll?(scrollLine, false)
         refreshCurrentMatch()
         revision += 1
     }
@@ -2157,7 +2296,9 @@ final class EditorSession: ObservableObject, Identifiable {
         detectIndent()
         refreshOutline()
         status = "已按 \(format.encodingDisplay) 重新打开"
+        recentLayoutDeltas.removeAll()
         contentRevision += 1
+        scheduleCharStatsRecount(delay: 0.05)
         revision += 1
     }
 
@@ -2340,6 +2481,10 @@ final class EditorSession: ObservableObject, Identifiable {
         panel.title = title
         panel.nameFieldStringValue = suggested
         panel.canCreateDirectories = true
+        if let wsPath = UserDefaults.standard.string(forKey: FileTreeStore.workspaceKey),
+           FileManager.default.fileExists(atPath: wsPath) {
+            panel.directoryURL = URL(fileURLWithPath: wsPath)
+        }
 
         let formats: [(label: String, ext: String)] = [
             ("纯文本 (.txt)", "txt"),
@@ -2398,6 +2543,7 @@ final class EditorSession: ObservableObject, Identifiable {
         _ = store?.registerDocument(url: file.url,
                                     lineCount: file.lineCount,
                                     byteCount: file.byteCount)
+        scheduleCharStatsRecount(delay: 0.05)
         status = "已保存 · \(file.lineCount) 行 · \(format.encodingDisplay) · \(format.eol.label)"
         revision += 1
     }
@@ -2510,7 +2656,9 @@ final class EditorSession: ObservableObject, Identifiable {
         detectIndent()
         refreshOutline()
         rebuildHighlight()
+        recentLayoutDeltas.removeAll()
         contentRevision += 1
+        scheduleCharStatsRecount(delay: 0.05)
         status = silent ? "文件已被外部修改，已自动重新加载" : "已从磁盘重新加载"
         revision += 1
         if !search_isEmptyQuery { search() }

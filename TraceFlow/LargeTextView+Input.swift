@@ -54,6 +54,12 @@ extension TextCanvasView: NSTextInputClient {
 
     func handleMouseDragged(with event: NSEvent) {
         guard let session = session else { return }
+        let viewPt = convert(event.locationInWindow, from: nil)
+        if viewPt.y < 0 {
+            _ = stepAnchor(byPixels: viewPt.y * 0.5)
+        } else if viewPt.y > bounds.height {
+            _ = stepAnchor(byPixels: (viewPt.y - bounds.height) * 0.5)
+        }
         let position = position(at: event)
         if let colAnchor = columnDragAnchor {
             // 列选择拖拽：更新矩形选区
@@ -62,7 +68,7 @@ extension TextCanvasView: NSTextInputClient {
             // 普通拖选
             session.dragSelection(anchor: anchor, head: position)
         }
-        needsDisplay = true
+        setNeedsDisplay(bounds)
     }
 
     func handleMouseUp(with event: NSEvent) {
@@ -74,9 +80,8 @@ extension TextCanvasView: NSTextInputClient {
         guard session != nil else { return CursorPosition(line: 0, column: 0) }
         rebuildLayoutIfNeeded()
         let point = convert(event.locationInWindow, from: nil)
-        let visualIndex = max(0, min(visualLines.count - 1, Int(point.y / lineHeight)))
-        let vl = visualLines[visualIndex]
-        let colInLine = column(forX: point.x - gutter, in: vl.text)
+        let vl = visualLine(atViewY: point.y)
+        let colInLine = column(forX: point.x - gutter + scrollOffsetX, in: vl.text)
         return CursorPosition(line: vl.docLine, column: vl.startCol + colInLine)
     }
 
@@ -93,18 +98,22 @@ extension TextCanvasView: NSTextInputClient {
         guard session != nil, store != nil else { return }
         rebuildLayoutIfNeeded()
         let point = convert(event.locationInWindow, from: nil)
-        let visualIndex = Int(point.y / lineHeight)
-        guard point.y >= 0, visualIndex >= 0, visualIndex < visualLines.count else {
+        guard point.y >= 0, point.y <= bounds.height else {
             clearHoverPill()
             return
         }
-        let vl = visualLines[visualIndex]
+        let vl = visualLine(atViewY: point.y)
+        guard point.y >= vl.y && point.y < vl.y + safeLineHeight else {
+            clearHoverPill()
+            return
+        }
         if LineageAnchor.hasAnchor(vl.text) {
-            let y = CGFloat(visualIndex) * lineHeight
+            let y = vl.y
+            let textOriginX = gutter - scrollOffsetX
             for piece in pieces(of: vl.text) {
                 guard let span = piece.span else { continue }
-                let rect = NSRect(x: gutter + piece.x + PillMetric.margin, y: y + 2,
-                                  width: piece.width - PillMetric.margin * 2, height: lineHeight - 4)
+                let rect = NSRect(x: textOriginX + piece.x + PillMetric.margin, y: y + 2,
+                                  width: piece.width - PillMetric.margin * 2, height: safeLineHeight - 4)
                 if rect.contains(point) {
                     showHoverPill(docLine: vl.docLine, startCol: vl.startCol + span.start,
                                   clipID: span.clipID, rect: rect)
@@ -220,12 +229,14 @@ extension TextCanvasView: NSTextInputClient {
         if text == "@", let cursor = session.cursors.first {
             session.completion = CompletionRequest(line: cursor.line, column: cursor.column)
         }
-        needsDisplay = true
+        rebuildLayoutIfNeeded()
+        ensureCaretVisible()
+        setNeedsDisplay(bounds)
     }
 
     func handleDoCommand(by selector: Selector) -> Bool {
         guard let session = session else { return false }
-        session.pageLines = max(4, Int(visibleRect.height / max(1, lineHeight)))
+        session.pageLines = safeClampedInt(bounds.height / max(1, lineHeight), min: 4, max: 10000)
         switch selector {
         case #selector(NSResponder.insertNewline(_:)): session.insertNewline()
         case #selector(NSResponder.insertTab(_:)): session.indent()
@@ -273,7 +284,9 @@ extension TextCanvasView: NSTextInputClient {
         case #selector(NSResponder.cancelOperation(_:)): session.completion = nil
         default: return false
         }
-        needsDisplay = true
+        rebuildLayoutIfNeeded()
+        ensureCaretVisible()
+        setNeedsDisplay(bounds)
         return true
     }
 
@@ -367,17 +380,17 @@ extension TextCanvasView: NSTextInputClient {
                    actualRange: NSRangePointer?) -> NSRect {
         guard let session = session, let cursor = session.cursors.first else { return .zero }
         rebuildLayoutIfNeeded()
-        guard !visualLines.isEmpty else { return .zero }
         let anchorCursor: CursorPosition = {
             if let m = activeMarkedSpan, m.docLine == cursor.line {
                 return CursorPosition(line: cursor.line, column: m.col)
             }
             return cursor
         }()
-        let vp = visualPosition(for: anchorCursor)
-        let rect = NSRect(x: vp.x,
-                          y: CGFloat(vp.visualIndex) * lineHeight,
-                          width: 2, height: lineHeight)
+        let (subLine, x) = subLineAndX(for: anchorCursor)
+        let y = viewY(forDocLine: anchorCursor.line, subLine: subLine) ?? 0
+        let rect = NSRect(x: x - scrollOffsetX,
+                          y: y,
+                          width: 2, height: safeLineHeight)
         return window?.convertToScreen(convert(rect, to: nil)) ?? rect
     }
 

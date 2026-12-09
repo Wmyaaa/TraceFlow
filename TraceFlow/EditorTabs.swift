@@ -118,8 +118,11 @@ final class EditorTabs: ObservableObject {
         }
     }
 
+    /// 启动无历史标签时的初始草稿（落在缓存目录，不自动在工作区里生成空文件）
     private func openInitialDocument() {
-        openNewUntitled()
+        let url = makePlainUntitledURL(in: AppPaths.documents, ext: nil)
+        createIfNeeded(url)
+        open(url: url, untitled: true)
     }
 
     /// 时间戳只精确到秒；同名时追加序号，保证每次新建都能得到一个新标签
@@ -136,15 +139,15 @@ final class EditorTabs: ObservableObject {
         return candidate
     }
 
-    /// 无后缀「新建文本」占位文件：落在缓存目录，不污染用户工作区，保存时再由用户确认文件名与格式
-    private func makePlainUntitledURL() -> URL {
+    /// 生成「新建文本」文件名（有激活工作区时直接落在该工作区，否则落在缓存目录）
+    private func makePlainUntitledURL(in dir: URL, ext: String?) -> URL {
         AppPaths.ensure()
-        let dir = AppPaths.documents
-        var candidate = dir.appendingPathComponent("新建文本")
+        let suffix = ext.map { ".\($0)" } ?? ""
+        var candidate = dir.appendingPathComponent("新建文本\(suffix)")
         var index = 2
         while FileManager.default.fileExists(atPath: candidate.path)
                 || sessions.contains(where: { $0.file.url.path == candidate.path }) {
-            candidate = dir.appendingPathComponent("新建文本 \(index)")
+            candidate = dir.appendingPathComponent("新建文本 \(index)\(suffix)")
             index += 1
         }
         return candidate
@@ -158,17 +161,27 @@ final class EditorTabs: ObservableObject {
 
     var active: EditorSession? { sessions.first { $0.id == activeID } }
 
-    /// 标签栏「+」/ ⌘T 新建无后缀「新建文本」（默认纯文本，触发保存时再确认文件名和保存格式）
+    /// 标签栏「+」/ ⌘T 新建文件：有当前选中工作区时直接创建在该工作区中，否则创建在缓存目录
     func openNewUntitled() {
-        let url = makePlainUntitledURL()
-        createIfNeeded(url)
-        open(url: url, untitled: true)
+        if let dir = workspaceURL {
+            let url = makePlainUntitledURL(in: dir, ext: "txt")
+            createIfNeeded(url)
+            NotificationCenter.default.post(name: .tfWorkspaceChanged, object: nil)
+            open(url: url, untitled: false)
+        } else {
+            let url = makePlainUntitledURL(in: AppPaths.documents, ext: nil)
+            createIfNeeded(url)
+            open(url: url, untitled: true)
+        }
     }
 
-    /// 按指定后缀新建文件（供右上角菜单、新建流程图等显式格式入口使用）
+    /// 按指定后缀新建文件（供顶栏菜单、新建流程图等显式格式入口使用，默认落在当前选中工作区）
     func openNew(ext: String = "md") {
         let url = makeUntitledURL(ext: ext)
         createIfNeeded(url)
+        if workspaceURL != nil {
+            NotificationCenter.default.post(name: .tfWorkspaceChanged, object: nil)
+        }
         open(url: url, untitled: workspaceURL == nil)
     }
 
