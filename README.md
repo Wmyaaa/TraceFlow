@@ -1,4 +1,4 @@
-# TraceFlow
+ <p align = "center"><img width="256" height="256" alt="icon_256x256@1x" src="https://github.com/user-attachments/assets/a8d54d11-8245-4dd5-b3ed-2f57dda4afaf" /></br><B> TraceFlow </B></p>
 
 **为 macOS 打造的原生效率工作台** —— 集 **悬浮剪贴板**、**多工作区大文件编辑器**、**原生流程图画板** 与 **原生媒体文件预览** 于一体。
 
