@@ -74,10 +74,18 @@ struct EditorWorkspace: View {
                     }
                 }
                 VStack(spacing: 0) {
-                    if let session = tabs.active, !session.isDiagram { formatBanner(session) }
-                    if showSearch, tabs.active?.isDiagram != true { searchBar() }
+                    if let session = tabs.active, session.isTextDocument {
+                        formatBanner(session)
+                            .zIndex(2)
+                    }
+                    if showSearch, tabs.active?.isTextDocument == true {
+                        searchBar()
+                            .zIndex(2)
+                    }
                     if let session = tabs.active, let diagram = session.diagram {
                         DiagramWorkspaceView(session: diagram, editorSession: session)
+                    } else if let session = tabs.active, let media = session.media {
+                        MediaWorkspaceView(media: media, editorSession: session)
                     } else if let session = tabs.active {
                         ZStack(alignment: .topLeading) {
                             HStack(spacing: 0) {
@@ -121,7 +129,7 @@ struct EditorWorkspace: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(TF.editorBG)
                     }
-                    if showResults, let session = tabs.active, !session.isDiagram {
+                    if showResults, let session = tabs.active, session.isTextDocument {
                         SearchResultsPanel(session: session, folder: folderSearch, folderMode: folderMode,
                                            onSelectMode: { workspace in
                                                folderMode = workspace
@@ -139,6 +147,8 @@ struct EditorWorkspace: View {
             if let session = tabs.active {
                 if let diagram = session.diagram {
                     DiagramStatusBar(session: diagram, editorSession: session)
+                } else if let media = session.media {
+                    MediaStatusBar(media: media, editorSession: session)
                 } else {
                     statusBar(session)
                 }
@@ -177,7 +187,7 @@ struct EditorWorkspace: View {
             Group {
                 // 设计稿没有工具栏，常用操作改为快捷键 + 右上角菜单面板
                 // ⌘F / ⌥⌘F：搜索 / 替换；⌘S：保存；⌘O：打开；⌘T：新建；⌘W：关闭当前标签
-                if tabs.active?.isDiagram != true {
+                if tabs.active?.isTextDocument == true {
                     Button("") { openSearch(folder: false) }
                         .keyboardShortcut("f", modifiers: .command)
                     Button("") { openSearch(folder: false) }
@@ -204,6 +214,15 @@ struct EditorWorkspace: View {
                         .keyboardShortcut("z", modifiers: .option)
                     Button("") { store.showLineNumbers.toggle() }
                         .keyboardShortcut("l", modifiers: [.command, .option])
+                } else if let media = tabs.active?.media, media.kind == .image {
+                    Button("") { media.zoomIn() }
+                        .keyboardShortcut("=", modifiers: .command)
+                    Button("") { media.zoomIn() }
+                        .keyboardShortcut("+", modifiers: .command)
+                    Button("") { media.zoomOut() }
+                        .keyboardShortcut("-", modifiers: .command)
+                    Button("") { media.fitToWindow() }
+                        .keyboardShortcut("0", modifiers: .command)
                 }
                 Button("") { tabs.active?.save() }
                     .keyboardShortcut("s", modifiers: .command)
@@ -331,7 +350,7 @@ struct EditorWorkspace: View {
             WindowDragArea()
                 .frame(minWidth: 24, maxWidth: .infinity, maxHeight: .infinity)
 
-            if tabs.active?.isDiagram != true {
+            if tabs.active?.isTextDocument == true {
                 HeaderIconButton(symbol: "magnifyingglass", help: "搜索 / 替换 (⌘F / ⌃F)") {
                     if showSearch { showSearch = false } else { openSearch(folder: false) }
                 }
@@ -406,9 +425,8 @@ struct EditorWorkspace: View {
                 SearchToggle(title: "Aa", help: "区分大小写", isOn: optionBinding(\.caseSensitive))
                 SearchToggle(title: "全词", help: "全词匹配", isOn: optionBinding(\.wholeWord))
                 SearchToggle(title: ".*", help: "正则表达式", isOn: optionBinding(\.regex))
-                if folderMode {
-                    SearchToggle(title: "多行", help: "多行匹配（文件较大时不可用）", isOn: optionBinding(\.multiline))
-                } else {
+                SearchToggle(title: "多行", help: "多行匹配（文件较大时不可用）", isOn: optionBinding(\.multiline))
+                if !folderMode {
                     SearchToggle(title: "选区内", help: "仅在选区内", isOn: Binding(
                         get: { tabs.active?.searchOptions.inSelection ?? false },
                         set: { tabs.active?.setSearchInSelection($0) }))
@@ -558,9 +576,8 @@ struct EditorWorkspace: View {
                           onRightClick: { showReferenceDrawer = true },
                           onOpenFile: { url in tabs.open(url: url) })
                 .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
-
-
         }
+        .clipped()
     }
 
     private func outlinePanel(_ session: EditorSession) -> some View {
@@ -1109,9 +1126,13 @@ private struct EditorTabItem: View {
             .disabled(index >= count - 1)
         Button("关闭全部标签页") { tabs.closeAll() }
         Divider()
-        Button("保存") { session.save() }
-            .disabled(!session.isDirty && !session.isUntitled)
-        Button("另存为…") { tabs.saveAs(session) }
+        if session.isMedia {
+            Button("用默认应用打开") { FileActions.openWithDefaultApp(url) }
+        } else {
+            Button("保存") { session.save() }
+                .disabled(!session.isDirty && !session.isUntitled)
+            Button("另存为…") { tabs.saveAs(session) }
+        }
         Button("重命名…") { FileActions.rename(url: url, tabs: tabs) }
         Divider()
         Button("在访达中显示") { FileActions.revealInFinder(url) }

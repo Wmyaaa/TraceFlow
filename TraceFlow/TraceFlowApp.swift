@@ -1084,11 +1084,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             symbol: "square.and.arrow.down",
             action: #selector(saveActive(_:)),
             keyEquivalent: "s",
-            enabled: activeSession != nil
+            enabled: activeSession != nil && activeSession?.isMedia != true
         ))
 
         // 4. 当前为文本编辑标签页时的视图与工具项
-        if let session = activeSession, !session.isDiagram {
+        if let session = activeSession, session.isTextDocument {
             menu.addItem(.separator())
             menu.addItem(makeItem(title: "引用剪贴板", symbol: "link.badge.plus", action: #selector(openReferenceDrawer(_:))))
             menu.addItem(makeItem(title: "搜索 / 替换", symbol: "magnifyingglass", action: #selector(toggleSearch(_:)), keyEquivalent: "f"))

@@ -370,8 +370,8 @@ final class EditorSession: ObservableObject, Identifiable {
 
     /// 是否已从磁盘消失（保留在标签里的已打开文件）
     var isMissingOnDisk: Bool { !isUntitled && diskStatus == .deleted }
-    /// 关闭 / 退出前是否需要询问：有未保存修改，或原文件已被删除（内容只剩编辑器里这一份）
-    var needsSavePrompt: Bool { isDirty || isMissingOnDisk }
+    /// 关闭 / 退出前是否需要询问：媒体只读预览无需询问；文本/画板有未保存修改或原文件被删时询问
+    var needsSavePrompt: Bool { !isMedia && (isDirty || isMissingOnDisk) }
     /// 文件在磁盘上不可写：标签显示锁图标，保存转为另存为
     @Published var isReadOnlyOnDisk = false
     var diskSnapshot = DiskSnapshot.missing
@@ -389,17 +389,25 @@ final class EditorSession: ObservableObject, Identifiable {
     var isDiagram: Bool { diagram != nil }
     private var diagramCancellable: AnyCancellable?
 
+    /// 图片/音视频预览会话（仅媒体文件非 nil）
+    @Published var media: MediaSession? = nil
+    var isMedia: Bool { media != nil }
+    var isTextDocument: Bool { !isDiagram && !isMedia }
+    private var mediaCancellable: AnyCancellable?
+
     /// 撤销栈上限与大替换确认阈值（可在单元测试中覆盖）
     var maxUndoDepth = 1000
     var replaceAllUndoLineThreshold = 200_000
 
     init(url: URL, store: Store?, forcedEncoding: TextEncoding? = nil, allowLossyReadOnly: Bool = false, forceDiagram: Bool = false) {
         self.store = store
+        let mediaKind = forceDiagram ? nil : MediaFileKind.classify(url: url)
         let ensureNewline = store?.ensureTrailingNewline ?? false
         let largeFile = LargeFile(url: url,
                                   forcedEncoding: forcedEncoding,
                                   allowLossyReadOnly: allowLossyReadOnly,
-                                  ensureTrailingNewlineOnNew: ensureNewline)
+                                  ensureTrailingNewlineOnNew: ensureNewline,
+                                  isBinaryPlaceholder: mediaKind != nil)
         self.file = largeFile
         self.format = largeFile.format
         self.title = url.lastPathComponent
@@ -413,12 +421,35 @@ final class EditorSession: ObservableObject, Identifiable {
         } else {
             self.documentID = tfNewID()
         }
+        self.diskSnapshot = DiskSnapshot.current(of: url)
+
+        if let mediaKind {
+            self.isReadOnlyOnDisk = false
+            let mediaSession = MediaSession(url: url, kind: mediaKind)
+            self.media = mediaSession
+            mediaSession.onURLChange = { [weak self] newURL in
+                guard let self else { return }
+                self.file.updateURL(newURL)
+                self.file.refreshBinaryFileSize()
+                self.title = newURL.lastPathComponent
+                self.diskStatus = .inSync
+                self.recordDiskSnapshot()
+                self.diskWatcher?.stop()
+                self.diskWatcher = nil
+                self.startDiskWatching()
+                self.revision += 1
+            }
+            self.mediaCancellable = mediaSession.objectWillChange.sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            return
+        }
+
         self.outline = largeFile.outline()
         self.indentStyle = EditorSession.sampleIndentStyle(of: largeFile)
 
         self.isReadOnlyOnDisk = FileManager.default.fileExists(atPath: url.path)
             && !FileManager.default.isWritableFile(atPath: url.path)
-        self.diskSnapshot = DiskSnapshot.current(of: url)
         if largeFile.isReadOnlyIncomplete {
             self.encodingWarning = largeFile.openIssue
                 ?? "无法自动识别文件编码，当前以只读降级模式打开（内容可能不完整，不能直接保存）；请在底部状态栏按指定编码重新打开。"
@@ -1941,7 +1972,14 @@ final class EditorSession: ObservableObject, Identifiable {
     private func cursorPos(_ p: SearchPosition) -> CursorPosition { CursorPosition(line: p.line, column: p.column) }
 
     /// 当前生效的范围限制（仅「在选区内」开启时）
-    private var activeScope: SearchRange? { searchOptions.inSelection ? searchScope : nil }
+    var activeScope: SearchRange? { searchOptions.inSelection ? searchScope : nil }
+
+    /// 供画布视觉签名使用：搜索词、搜索选项、选区范围或匹配计数变化时立刻触发视口重绘
+    var searchHighlightSignature: String {
+        let scopeKey = activeScope.map { "\($0.start.line):\($0.start.column)-\($0.end.line):\($0.end.column)" } ?? ""
+        let opt = searchOptions
+        return "\(query)|\(opt.caseSensitive ? 1 : 0)\(opt.wholeWord ? 1 : 0)\(opt.regex ? 1 : 0)\(opt.inSelection ? 1 : 0)\(opt.multiline ? 1 : 0)|\(scopeKey)|\(matchTotal)|\(currentMatchIndex ?? -1)"
+    }
 
     /// 开关「在选区内查找」：开启时把当前非空选区记为范围
     func setSearchInSelection(_ on: Bool) {
@@ -2386,6 +2424,7 @@ final class EditorSession: ObservableObject, Identifiable {
     // MARK: 保存
 
     func save() {
+        guard !isMedia else { return }
         if !isDiagram, store?.trimTrailingOnSave == true, !file.isReadOnlyIncomplete { trimTrailingWhitespace() }
         if isUntitled || isReadOnlyOnDisk || diskStatus == .deleted {
             if !isUntitled { status = isReadOnlyOnDisk ? "文件不可写，请选择另存为位置" : "原文件已不在磁盘上，请选择另存为位置" }
@@ -2414,6 +2453,7 @@ final class EditorSession: ObservableObject, Identifiable {
 
     /// 保存；失败时统一弹窗（原因 + 重试 / 另存为 / 取消），失败期间标签始终保持「已修改」
     func save(to url: URL) {
+        guard !isMedia else { return }
         attemptSave(to: url, forceUTF8: false)
     }
 
@@ -2566,9 +2606,11 @@ final class EditorSession: ObservableObject, Identifiable {
 
     func relocate(to url: URL) {
         file.updateURL(url)
+        file.refreshBinaryFileSize()
         title = url.lastPathComponent
         isUntitled = false
         isReadOnlyOnDisk = false
+        media?.syncExternalRename(to: url)
         recordDiskSnapshot()
         diskWatcher?.stop()
         diskWatcher = nil
@@ -2640,6 +2682,15 @@ final class EditorSession: ObservableObject, Identifiable {
 
     /// 从磁盘重新加载。无未保存修改时保留光标与滚动位置；会清空撤销栈。
     func reloadFromDisk(silent: Bool) {
+        if let media = media {
+            file.refreshBinaryFileSize()
+            media.reloadFromDisk()
+            diskStatus = .inSync
+            recordDiskSnapshot()
+            status = silent ? "媒体文件已更新" : "已重新加载"
+            revision += 1
+            return
+        }
         let previousSelections = selections
         let previousScroll = scrollLine
         file.reopen(encoding: file.format.encoding)

@@ -3,6 +3,7 @@ import SwiftUI
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import Carbon.HIToolbox
 
 /// 横向卡片间距与固定高度（卡片宽度由 Store.cardWidth 驱动，220–480 pt 自适应）
 private let horizontalCardSpacing: CGFloat = 12
@@ -207,58 +208,218 @@ private final class KeyablePanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-// MARK: - 全局快捷键（可配置：唤醒面板 / 快速纯文本粘贴）
+// MARK: - 全局快捷键（Carbon RegisterEventHotKey 独占拦截：支持密码框 Secure Event Input、不穿透 ^V、无需辅助功能即可唤起）
 
 final class HotkeyManager {
     static let shared = HotkeyManager()
 
     var onWake: (() -> Void)?
     var onQuickPaste: (() -> Void)?
+
+    private static let hotKeySignature: OSType = 0x5446_484B // 'TFHK'
+    private static let wakeHotKeyID: UInt32 = 1
+    private static let quickPasteHotKeyID: UInt32 = 2
+
+    private var eventHandlerRef: EventHandlerRef?
+    private var wakeHotKeyRef: EventHotKeyRef?
+    private var quickPasteHotKeyRef: EventHotKeyRef?
+    private var carbonWakeRegistered = false
+    private var carbonQuickPasteRegistered = false
+
+    /// 仅当 Carbon 注册失败（如与系统保留键位冲突）时才降级启用 NSEvent 监听，避免重复触发
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var lastTrustedState = false
 
-    private var wakeHotkey: HotKey {
-        HotKey.decode(UserDefaults.standard.string(forKey: SettingsKey.wakeHotkey)) ?? .defaultWake
-    }
-    private var quickPasteHotkey: HotKey {
-        HotKey.decode(UserDefaults.standard.string(forKey: SettingsKey.quickPasteHotkey)) ?? .defaultQuickPaste
+    private var cachedWakeHotkey: HotKey = .defaultWake
+    private var cachedQuickPasteHotkey: HotKey = .defaultQuickPaste
+    private var recordingPauseCount = 0
+    private var lastWakeTriggerTime: CFTimeInterval = 0
+    private var lastQuickPasteTriggerTime: CFTimeInterval = 0
+
+    /// 检测当前配置的热键是否占用了 Command+V（供 postCommandV 注入时自动避让）
+    var isUsingCommandV: Bool {
+        let relevant: NSEvent.ModifierFlags = [.option, .command, .control, .shift]
+        let isCmdV: (HotKey) -> Bool = { hk in
+            hk.keyCode == 9 && hk.modifierFlags.intersection(.deviceIndependentFlagsMask).intersection(relevant) == .command
+        }
+        return isCmdV(cachedWakeHotkey) || isCmdV(cachedQuickPasteHotkey)
     }
 
     func start() {
-        stop()
+        cachedWakeHotkey = HotKey.decode(UserDefaults.standard.string(forKey: SettingsKey.wakeHotkey)) ?? .defaultWake
+        cachedQuickPasteHotkey = HotKey.decode(UserDefaults.standard.string(forKey: SettingsKey.quickPasteHotkey)) ?? .defaultQuickPaste
+        guard recordingPauseCount == 0 else { return }
+
+        unregisterAll()
         lastTrustedState = Permissions.isTrusted
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self = self else { return event }
-            return self.handle(event) ? nil : event
+
+        installCarbonHandlerIfNeeded()
+
+        // 1. 优先使用 Carbon RegisterEventHotKey：系统级独占拦截，密码框（Secure Event Input）下同样可靠触发，且不向前台应用泄漏 ^V
+        let wakeID = EventHotKeyID(signature: Self.hotKeySignature, id: Self.wakeHotKeyID)
+        let wakeStatus = RegisterEventHotKey(
+            UInt32(cachedWakeHotkey.keyCode),
+            carbonModifiers(from: cachedWakeHotkey.modifierFlags),
+            wakeID,
+            GetApplicationEventTarget(),
+            0,
+            &wakeHotKeyRef
+        )
+        carbonWakeRegistered = (wakeStatus == noErr && wakeHotKeyRef != nil)
+
+        if cachedQuickPasteHotkey != cachedWakeHotkey {
+            let qpID = EventHotKeyID(signature: Self.hotKeySignature, id: Self.quickPasteHotKeyID)
+            let qpStatus = RegisterEventHotKey(
+                UInt32(cachedQuickPasteHotkey.keyCode),
+                carbonModifiers(from: cachedQuickPasteHotkey.modifierFlags),
+                qpID,
+                GetApplicationEventTarget(),
+                0,
+                &quickPasteHotKeyRef
+            )
+            carbonQuickPasteRegistered = (qpStatus == noErr && quickPasteHotKeyRef != nil)
+        } else {
+            carbonQuickPasteRegistered = false
         }
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self = self else { return }
-            _ = self.handle(event)
+
+        tfLog("HotkeyManager registered: wake=\(cachedWakeHotkey.displayString) (carbon=\(carbonWakeRegistered)), quickPaste=\(cachedQuickPasteHotkey.displayString) (carbon=\(carbonQuickPasteRegistered))", category: "HOTKEY")
+
+        // 2. 若某快捷键 Carbon 注册失败，仅对失败项启用 NSEvent 降级兜底
+        if !carbonWakeRegistered || !carbonQuickPasteRegistered {
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self = self else { return event }
+                return self.handleFallback(event) ? nil : event
+            }
+            globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self = self else { return }
+                _ = self.handleFallback(event)
+            }
         }
     }
 
-    /// 辅助功能权限可能在运行中被授予，此时全局监视器需要重建
+    /// 录制快捷键时临时暂停热键拦截，避免按原热键时被自己截走
+    func pauseForRecording() {
+        recordingPauseCount += 1
+        if recordingPauseCount == 1 {
+            unregisterAll()
+        }
+    }
+
+    /// 结束录制后立即按最新配置重新注册
+    func resumeAfterRecording() {
+        recordingPauseCount = max(0, recordingPauseCount - 1)
+        if recordingPauseCount == 0 {
+            start()
+        }
+    }
+
+    /// 辅助功能权限变更时按需刷新降级监听器
     func ensureRegistered() {
         let granted = Permissions.isTrusted
-        if granted != lastTrustedState { start() }
+        if granted != lastTrustedState {
+            lastTrustedState = granted
+            if !carbonWakeRegistered || !carbonQuickPasteRegistered {
+                start()
+            }
+        }
     }
 
     func stop() {
+        recordingPauseCount = 0
+        unregisterAll()
+        if let handler = eventHandlerRef {
+            RemoveEventHandler(handler)
+            eventHandlerRef = nil
+        }
+    }
+
+    private func unregisterAll() {
+        if let ref = wakeHotKeyRef {
+            UnregisterEventHotKey(ref)
+            wakeHotKeyRef = nil
+        }
+        if let ref = quickPasteHotKeyRef {
+            UnregisterEventHotKey(ref)
+            quickPasteHotKeyRef = nil
+        }
+        carbonWakeRegistered = false
+        carbonQuickPasteRegistered = false
+
         if let m = localMonitor { NSEvent.removeMonitor(m) }
         if let m = globalMonitor { NSEvent.removeMonitor(m) }
         localMonitor = nil
         globalMonitor = nil
     }
 
-    /// 命中热键则触发对应回调并返回 true
-    private func handle(_ event: NSEvent) -> Bool {
-        if matches(event, hotkey: wakeHotkey) {
+    private func installCarbonHandlerIfNeeded() {
+        guard eventHandlerRef == nil else { return }
+        var eventType = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: UInt32(kEventHotKeyPressed)
+        )
+        let userData = Unmanaged.passUnretained(self).toOpaque()
+        let status = InstallEventHandler(
+            GetApplicationEventTarget(),
+            { _, eventRef, userData -> OSStatus in
+                guard let eventRef, let userData else { return OSStatus(eventNotHandledErr) }
+                var hotKeyID = EventHotKeyID()
+                let err = GetEventParameter(
+                    eventRef,
+                    EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID),
+                    nil,
+                    MemoryLayout<EventHotKeyID>.size,
+                    nil,
+                    &hotKeyID
+                )
+                guard err == noErr else { return err }
+                let mgr = Unmanaged<HotkeyManager>.fromOpaque(userData).takeUnretainedValue()
+                mgr.dispatchHotKey(id: hotKeyID.id)
+                return noErr
+            },
+            1,
+            &eventType,
+            userData,
+            &eventHandlerRef
+        )
+        if status != noErr {
+            tfLog("InstallEventHandler failed with OSStatus=\(status)", category: "HOTKEY", level: "WARN")
+        }
+    }
+
+    private func dispatchHotKey(id: UInt32) {
+        let now = CACurrentMediaTime()
+        if id == Self.wakeHotKeyID {
+            guard now - lastWakeTriggerTime > 0.08 else { return }
+            lastWakeTriggerTime = now
             DispatchQueue.main.async { self.onWake?() }
+        } else if id == Self.quickPasteHotKeyID {
+            guard now - lastQuickPasteTriggerTime > 0.08 else { return }
+            lastQuickPasteTriggerTime = now
+            DispatchQueue.main.async { self.onQuickPaste?() }
+        }
+    }
+
+    private func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
+        var mask: UInt32 = 0
+        let clean = flags.intersection(.deviceIndependentFlagsMask)
+        if clean.contains(.command) { mask |= UInt32(Carbon.cmdKey) }
+        if clean.contains(.option)  { mask |= UInt32(Carbon.optionKey) }
+        if clean.contains(.control) { mask |= UInt32(Carbon.controlKey) }
+        if clean.contains(.shift)   { mask |= UInt32(Carbon.shiftKey) }
+        return mask
+    }
+
+    /// 降级路径：仅处理 Carbon 注册失败的快捷键，并过滤长按自动重复事件
+    private func handleFallback(_ event: NSEvent) -> Bool {
+        guard !event.isARepeat else { return false }
+        if !carbonWakeRegistered && matches(event, hotkey: cachedWakeHotkey) {
+            dispatchHotKey(id: Self.wakeHotKeyID)
             return true
         }
-        if matches(event, hotkey: quickPasteHotkey) {
-            DispatchQueue.main.async { self.onQuickPaste?() }
+        if !carbonQuickPasteRegistered && matches(event, hotkey: cachedQuickPasteHotkey) {
+            dispatchHotKey(id: Self.quickPasteHotKeyID)
             return true
         }
         return false
@@ -335,10 +496,13 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
     // MARK: 显隐
 
     func toggle() {
-        if isVisible && (panel?.isVisible ?? false) {
+        let actuallyShown = isVisible && (panel?.isVisible ?? false) && (panel?.alphaValue ?? 0) > 0.05
+        if actuallyShown {
             hide()
         } else {
+            // 中断任何残留的隐藏动画或过渡态，确保单次按键稳定唤出
             isVisible = false
+            panelSlideContainer?.layer?.removeAllAnimations()
             show()
         }
     }
@@ -1083,27 +1247,37 @@ final class FloatingPanelController: NSObject, NSWindowDelegate {
             completion?()
             return
         }
+        // 若用户将唤醒热键设为了 Cmd+V，注入合成 Cmd+V 前临时暂停注册，避免自拦截
+        let needSuspendHotKey = HotkeyManager.shared.isUsingCommandV
+        if needSuspendHotKey {
+            HotkeyManager.shared.pauseForRecording()
+        }
         // macOS 12 Monterey (Intel) 兼容：使用 combinedSessionState 并显式发送 Command + V 完整按下/抬起序列
         let source = CGEventSource(stateID: .combinedSessionState) ?? CGEventSource(stateID: .hidSystemState)
-        let cmdKey = CGKeyCode(55) // kVK_Command
-        let vKey = CGKeyCode(9)    // kVK_ANSI_V
+        let commandKeyCode = CGKeyCode(55) // kVK_Command
+        let vKeyCode = CGKeyCode(9)        // kVK_ANSI_V
 
-        let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: cmdKey, keyDown: true)
+        let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: commandKeyCode, keyDown: true)
         cmdDown?.flags = .maskCommand
-        let vDown = CGEvent(keyboardEventSource: source, virtualKey: vKey, keyDown: true)
+        let vDown = CGEvent(keyboardEventSource: source, virtualKey: vKeyCode, keyDown: true)
         vDown?.flags = .maskCommand
 
         cmdDown?.post(tap: .cghidEventTap)
         vDown?.post(tap: .cghidEventTap)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.018) {
-            let vUp = CGEvent(keyboardEventSource: source, virtualKey: vKey, keyDown: false)
+            let vUp = CGEvent(keyboardEventSource: source, virtualKey: vKeyCode, keyDown: false)
             vUp?.flags = .maskCommand
-            let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: cmdKey, keyDown: false)
+            let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: commandKeyCode, keyDown: false)
             cmdUp?.flags = []
 
             vUp?.post(tap: .cghidEventTap)
             cmdUp?.post(tap: .cghidEventTap)
+            if needSuspendHotKey {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                    HotkeyManager.shared.resumeAfterRecording()
+                }
+            }
             completion?()
         }
     }

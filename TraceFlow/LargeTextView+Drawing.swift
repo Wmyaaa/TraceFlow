@@ -18,6 +18,12 @@ extension TextCanvasView {
         guard !drawRect.isNull, !drawRect.isEmpty,
               drawRect.minY.isFinite, drawRect.maxY.isFinite else { return }
 
+        // 硬裁剪绘制上下文至视口范围，彻底防止 topSubPixelOffset > 0 时首行文本溢出到上方搜索栏
+        let cgCtx = NSGraphicsContext.current?.cgContext
+        cgCtx?.saveGState()
+        cgCtx?.clip(to: drawRect)
+        defer { cgCtx?.restoreGState() }
+
         rebuildLayoutIfNeeded()
         TFNS.editorBG.setFill()
         drawRect.fill()
@@ -38,6 +44,7 @@ extension TextCanvasView {
 
         let matchRegex: NSRegularExpression? = (!session.query.isEmpty && !session.searchOptions.multiline)
             ? searchRegex(for: session) : nil
+        let searchScope = session.activeScope
         let currentSelection: Selection? = (session.selections.count == 1 && !session.selections[0].isEmpty)
             ? session.selections[0] : nil
         let textOriginX = gutter - scrollOffsetX
@@ -47,6 +54,9 @@ extension TextCanvasView {
         let visibleSelections = session.selections.filter {
             $0.end.line >= firstDocLine && $0.start.line <= lastDocLine
         }
+        let visibleMultilineMatches: [SearchMatch] = (!session.query.isEmpty && session.searchOptions.multiline)
+            ? session.matches.filter { $0.end.line >= firstDocLine && $0.start.line <= lastDocLine }
+            : []
 
         let activeMarked = activeMarkedSpan
         let activeLines = Set(session.cursors.map { $0.line })
@@ -70,6 +80,8 @@ extension TextCanvasView {
         var rowYByKey: [CursorVisualKey: CGFloat] = [:]
         var cachedFullDocLine = -1
         var cachedFullText = ""
+        var cachedMatchDocLine = -1
+        var cachedMatchCols: [(start: Int, end: Int)] = []
         var gutterRows: [(docLine: Int, y: CGFloat)] = []
         gutterRows.reserveCapacity(rows.count)
 
@@ -107,9 +119,30 @@ extension TextCanvasView {
             // 缩进参考线
             drawIndentGuides(vl: vl, y: y, textOriginX: textOriginX, session: session)
 
-            // 查找命中
+            // 查找命中（按完整逻辑行匹配并投影到各软换行子行，跨折行关键字与多行模式均完整高亮）
             if let regex = matchRegex {
-                drawSearchMatches(regex: regex, vl: vl, y: y, textOriginX: textOriginX, current: currentSelection)
+                if cachedMatchDocLine != vl.docLine {
+                    cachedMatchDocLine = vl.docLine
+                    let fullLineText: String
+                    if vl.startCol == 0 && vl.isLastSubLine {
+                        fullLineText = vl.text
+                    } else {
+                        if cachedFullDocLine != vl.docLine {
+                            cachedFullDocLine = vl.docLine
+                            cachedFullText = displayLineText(for: vl.docLine)
+                        }
+                        fullLineText = cachedFullText
+                    }
+                    cachedMatchCols = logicalLineMatchCols(regex: regex, fullText: fullLineText,
+                                                           docLine: vl.docLine, scope: searchScope)
+                }
+                if !cachedMatchCols.isEmpty {
+                    drawLogicalSearchMatches(cachedMatchCols, vl: vl, y: y, lineH: lh,
+                                             textOriginX: textOriginX, current: currentSelection)
+                }
+            } else if !visibleMultilineMatches.isEmpty {
+                drawMultilineSearchMatches(visibleMultilineMatches, vl: vl, y: y, lineH: lh,
+                                           textOriginX: textOriginX, current: currentSelection)
             }
 
             // 括号匹配
@@ -487,33 +520,112 @@ extension TextCanvasView {
         }
     }
 
-    private func drawSearchMatches(regex: NSRegularExpression, vl: VisualLine, y: CGFloat, textOriginX: CGFloat, current: Selection?) {
+    private func logicalLineMatchCols(regex: NSRegularExpression,
+                                      fullText: String,
+                                      docLine: Int,
+                                      scope: SearchRange?) -> [(start: Int, end: Int)] {
+        guard !fullText.isEmpty else { return [] }
+        let totalUTF16 = fullText.utf16.count
+        var lo = 0
+        var hi = totalUTF16
+        if let r = scope {
+            if docLine < r.start.line || docLine > r.end.line { return [] }
+            if docLine == r.start.line { lo = SearchEngine.utf16Offset(fullText, column: r.start.column) }
+            if docLine == r.end.line { hi = min(hi, SearchEngine.utf16Offset(fullText, column: r.end.column)) }
+        }
+        guard hi > lo else { return [] }
+        let found = regex.matches(in: fullText,
+                                  options: [.withTransparentBounds, .withoutAnchoringBounds],
+                                  range: NSRange(location: lo, length: hi - lo))
+        guard !found.isEmpty else { return [] }
+
+        // 纯 ASCII 快速路径：UTF-16 偏移 == Character 列号
+        if fullText.utf8.count == totalUTF16 {
+            return found.compactMap { m in
+                m.range.length > 0 ? (m.range.location, m.range.location + m.range.length) : nil
+            }
+        }
+
+        // 含非 ASCII 字符：单趟顺序推进游标，避免长行多命中时重复 O(n) 计算 distance
+        var out: [(Int, Int)] = []
+        out.reserveCapacity(found.count)
+        var curIdx = fullText.startIndex
+        var curCol = 0
+        for m in found where m.range.length > 0 {
+            guard let range = Range(m.range, in: fullText) else { continue }
+            if range.lowerBound >= curIdx {
+                curCol += fullText.distance(from: curIdx, to: range.lowerBound)
+            } else {
+                curCol = fullText.distance(from: fullText.startIndex, to: range.lowerBound)
+            }
+            let startCol = curCol
+            let spanCols = fullText.distance(from: range.lowerBound, to: range.upperBound)
+            curIdx = range.upperBound
+            curCol = startCol + spanCols
+            out.append((startCol, curCol))
+        }
+        return out
+    }
+
+    private func drawLogicalSearchMatches(_ matches: [(start: Int, end: Int)],
+                                          vl: VisualLine,
+                                          y: CGFloat,
+                                          lineH: CGFloat,
+                                          textOriginX: CGFloat,
+                                          current: Selection?) {
         let text = vl.text
         guard !text.isEmpty else { return }
-        let ns = text as NSString
-        for match in regex.matches(in: text, options: [], range: NSRange(location: 0, length: ns.length)) {
-            guard match.range.length > 0, let range = Range(match.range, in: text) else { continue }
-            let startCol = text.distance(from: text.startIndex, to: range.lowerBound)
-            let endCol = text.distance(from: text.startIndex, to: range.upperBound)
-            let x = textOriginX + xOffset(for: startCol, in: text)
-            let endX = textOriginX + xOffset(for: endCol, in: text)
-            var isCurrent = false
-            if let sel = current, sel.start.line == vl.docLine, sel.end.line == vl.docLine,
-               sel.start.column == vl.startCol + startCol, sel.end.column == vl.startCol + endCol {
-                isCurrent = true
-            }
-            let rect = NSRect(x: x, y: y + 2, width: max(2, endX - x), height: lineHeight - 4)
-            let fill = isCurrent ? NSColor(srgbRed: 249 / 255, green: 115 / 255, blue: 22 / 255, alpha: 0.6)
-                                 : NSColor(srgbRed: 234 / 255, green: 179 / 255, blue: 8 / 255, alpha: 0.35)
-            let border = isCurrent ? NSColor(srgbRed: 251 / 255, green: 146 / 255, blue: 60 / 255, alpha: 1)
-                                   : NSColor(srgbRed: 234 / 255, green: 179 / 255, blue: 8 / 255, alpha: 0.5)
-            let path = NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2)
-            fill.setFill()
-            path.fill()
-            border.setStroke()
-            path.lineWidth = 1
-            path.stroke()
+        for m in matches {
+            let segStart = max(vl.startCol, m.start)
+            let segEnd = min(vl.endCol, m.end)
+            guard segEnd > segStart else { continue }
+            let x = textOriginX + xOffset(for: segStart - vl.startCol, in: text)
+            let endX = textOriginX + xOffset(for: segEnd - vl.startCol, in: text)
+            let isCurrent: Bool = {
+                guard let sel = current else { return false }
+                return sel.start.line == vl.docLine && sel.end.line == vl.docLine
+                    && sel.start.column == m.start && sel.end.column == m.end
+            }()
+            drawSearchHighlightBox(x: x, endX: endX, y: y, lineH: lineH, isCurrent: isCurrent)
         }
+    }
+
+    private func drawMultilineSearchMatches(_ matches: [SearchMatch],
+                                            vl: VisualLine,
+                                            y: CGFloat,
+                                            lineH: CGFloat,
+                                            textOriginX: CGFloat,
+                                            current: Selection?) {
+        let text = vl.text
+        for m in matches where vl.docLine >= m.start.line && vl.docLine <= m.end.line {
+            let lineStart = (vl.docLine == m.start.line) ? m.start.column : 0
+            let lineEnd = (vl.docLine == m.end.line) ? m.end.column : Int.max
+            let segStart = max(vl.startCol, lineStart)
+            let segEnd = min(vl.endCol, lineEnd)
+            guard segEnd > segStart else { continue }
+            let x = textOriginX + xOffset(for: segStart - vl.startCol, in: text)
+            let endX = textOriginX + xOffset(for: segEnd - vl.startCol, in: text)
+            let isCurrent: Bool = {
+                guard let sel = current else { return false }
+                return sel.start.line == m.start.line && sel.start.column == m.start.column
+                    && sel.end.line == m.end.line && sel.end.column == m.end.column
+            }()
+            drawSearchHighlightBox(x: x, endX: endX, y: y, lineH: lineH, isCurrent: isCurrent)
+        }
+    }
+
+    private func drawSearchHighlightBox(x: CGFloat, endX: CGFloat, y: CGFloat, lineH: CGFloat, isCurrent: Bool) {
+        let rect = NSRect(x: x, y: y + 2, width: max(2, endX - x), height: max(4, lineH - 4))
+        let fill = isCurrent ? NSColor(srgbRed: 249 / 255, green: 115 / 255, blue: 22 / 255, alpha: 0.6)
+                             : NSColor(srgbRed: 234 / 255, green: 179 / 255, blue: 8 / 255, alpha: 0.35)
+        let border = isCurrent ? NSColor(srgbRed: 251 / 255, green: 146 / 255, blue: 60 / 255, alpha: 1)
+                               : NSColor(srgbRed: 234 / 255, green: 179 / 255, blue: 8 / 255, alpha: 0.5)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2)
+        fill.setFill()
+        path.fill()
+        border.setStroke()
+        path.lineWidth = 1
+        path.stroke()
     }
 
     private func searchRegex(for session: EditorSession) -> NSRegularExpression? {

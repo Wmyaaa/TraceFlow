@@ -352,7 +352,6 @@ private struct MarkdownWebView: NSViewRepresentable {
                 let pb = NSPasteboard.general
                 pb.clearContents()
                 pb.setString(text, forType: .string)
-                NotificationCenter.default.post(name: ClipboardMonitor.didWriteSelfPasteboardNotification, object: nil)
             }
         }
     }

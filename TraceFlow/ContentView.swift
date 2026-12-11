@@ -225,6 +225,7 @@ struct InspectorView: View {
                             Button {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(item.plain, forType: .string)
+                                NotificationCenter.default.post(name: ClipboardMonitor.didWriteSelfPasteboardNotification, object: nil)
                             } label: {
                                 Label("复制内容", systemImage: "doc.on.doc").frame(maxWidth: .infinity)
                             }

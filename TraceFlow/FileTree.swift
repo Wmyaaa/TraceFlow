@@ -24,7 +24,12 @@ func fileGlyph(for name: String) -> (symbol: String, color: Color) {
     case "sql": return ("cylinder.split.1x2", Color(red: 0x56 / 255, green: 0xB6 / 255, blue: 0xC2 / 255))
     case "html", "htm", "xml", "svg": return ("globe", Color(red: 0xE0 / 255, green: 0x6C / 255, blue: 0x75 / 255))
     case "css", "scss", "less": return ("paintbrush", Color(red: 0x61 / 255, green: 0xAF / 255, blue: 0xEF / 255))
-    case "png", "jpg", "jpeg", "gif", "webp", "heic": return ("photo", Color(red: 0x98 / 255, green: 0xC3 / 255, blue: 0x79 / 255))
+    case "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tiff", "tif", "bmp", "ico", "icns":
+        return ("photo", Color(red: 0x98 / 255, green: 0xC3 / 255, blue: 0x79 / 255))
+    case "mp4", "mov", "m4v", "3gp", "mkv", "avi", "flv", "wmv", "webm", "rmvb", "rm", "vob", "ogv":
+        return ("film", Color(red: 0x61 / 255, green: 0xAF / 255, blue: 0xEF / 255))
+    case "mp3", "m4a", "wav", "aiff", "aif", "aac", "flac", "caf", "m4r", "ogg", "opus", "wma", "ape":
+        return ("waveform", Color(red: 0xC6 / 255, green: 0x78 / 255, blue: 0xDD / 255))
     case "pdf": return ("doc.richtext", Color(red: 0xE0 / 255, green: 0x6C / 255, blue: 0x75 / 255))
     case "zip", "tar", "gz", "7z", "rar": return ("archivebox", Color(red: 0xD1 / 255, green: 0x9A / 255, blue: 0x66 / 255))
     case "tfflow": return ("point.topleft.down.curvedto.point.bottomright.up", Color(red: 0x38 / 255, green: 0xBD / 255, blue: 0xF8 / 255))

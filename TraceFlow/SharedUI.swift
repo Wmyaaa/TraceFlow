@@ -137,7 +137,11 @@ struct ClipRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .contextMenu {
-            Button("复制内容") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(item.plain, forType: .string) }
+            Button("复制内容") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(item.plain, forType: .string)
+                NotificationCenter.default.post(name: ClipboardMonitor.didWriteSelfPasteboardNotification, object: nil)
+            }
             Button(item.isFavorite ? "取消收藏" : "收藏", action: onFavorite)
             Divider()
             Button("删除", role: .destructive, action: onDelete)

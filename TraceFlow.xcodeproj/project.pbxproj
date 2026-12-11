@@ -57,6 +57,7 @@
 		T20000000000000000000011 /* HistoryImporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T10000000000000000000011 /* HistoryImporterTests.swift */; };
 		F20000000000000000000028 /* AppIconCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000028 /* AppIconCache.swift */; };
 		F20000000000000000000029 /* ClipMediaPreviewCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000029 /* ClipMediaPreviewCache.swift */; };
+		F2000000000000000000002A /* MediaPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002A /* MediaPreview.swift */; };
 		R20000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = R10000000000000000000001 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -123,6 +124,7 @@
 		T10000000000000000000011 /* HistoryImporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryImporterTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000028 /* AppIconCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconCache.swift; sourceTree = "<group>"; };
 		F10000000000000000000029 /* ClipMediaPreviewCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipMediaPreviewCache.swift; sourceTree = "<group>"; };
+		F1000000000000000000002A /* MediaPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPreview.swift; sourceTree = "<group>"; };
 		R10000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -179,6 +181,7 @@
 				F10000000000000000000027 /* HistoryImporter.swift */,
 				F10000000000000000000028 /* AppIconCache.swift */,
 				F10000000000000000000029 /* ClipMediaPreviewCache.swift */,
+				F1000000000000000000002A /* MediaPreview.swift */,
 				R10000000000000000000001 /* Assets.xcassets */,
 				D00000000000000000000001 /* Diagrams */,
 				F10000000000000000000023 /* Highlight.swift */,
@@ -356,6 +359,7 @@
 				F20000000000000000000027 /* HistoryImporter.swift in Sources */,
 				F20000000000000000000028 /* AppIconCache.swift in Sources */,
 				F20000000000000000000029 /* ClipMediaPreviewCache.swift in Sources */,
+				F2000000000000000000002A /* MediaPreview.swift in Sources */,
 				D20000000000000000000001 /* DiagramModels.swift in Sources */,
 				D20000000000000000000002 /* DiagramGeometry.swift in Sources */,
 				D20000000000000000000003 /* DiagramSession.swift in Sources */,

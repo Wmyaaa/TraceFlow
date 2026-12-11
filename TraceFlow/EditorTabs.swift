@@ -53,7 +53,14 @@ enum TabLifecycleAlert: Identifiable {
 
 final class EditorTabs: ObservableObject {
     @Published var sessions: [EditorSession] = []
-    @Published var activeID: String?
+    @Published var activeID: String? {
+        didSet {
+            guard oldValue != activeID else { return }
+            for s in sessions where s.id != activeID {
+                s.media?.pause()
+            }
+        }
+    }
     @Published var workspaceURL: URL?
     @Published var alert: TabLifecycleAlert?
     /// 本地缓存的最近打开文件列表（避免在 SwiftUI App.body 中同步调用 NSDocumentController.recentDocumentURLs 阻塞主线程）
@@ -288,6 +295,7 @@ final class EditorTabs: ObservableObject {
     private func performClose(id: String) {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
         let closing = sessions[index]
+        closing.media?.stop()
         closing.stopDiskWatching()
         if !closing.isUntitled, FileManager.default.fileExists(atPath: closing.file.url.path) {
             closedStack.append((closing.file.url, closing.cursors.first?.line ?? 0))

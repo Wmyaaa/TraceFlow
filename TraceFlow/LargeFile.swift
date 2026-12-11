@@ -156,12 +156,21 @@ final class LargeFile {
 
     /// 回退开关（方案 4.4 / 12.1）：为 true 时跳过原字节拷贝，强制逐行重编码写回
     var forceFullRewriteOnSave: Bool = false
+    /// 媒体文件只读占位模式：不进行 mmap/编码识别/建行索引，仅保留路径与文件体积
+    private(set) var isBinaryPlaceholder: Bool = false
 
     init(url: URL,
          forcedEncoding: TextEncoding? = nil,
          allowLossyReadOnly: Bool = false,
-         ensureTrailingNewlineOnNew: Bool = false) {
+         ensureTrailingNewlineOnNew: Bool = false,
+         isBinaryPlaceholder: Bool = false) {
         self.url = url
+        self.isBinaryPlaceholder = isBinaryPlaceholder
+        if isBinaryPlaceholder {
+            refreshBinaryFileSize()
+            lineCount = 0
+            return
+        }
         let existed = FileManager.default.fileExists(atPath: url.path)
         if !existed {
             FileManager.default.createFile(atPath: url.path, contents: Data())
@@ -170,6 +179,16 @@ final class LargeFile {
                      allowLossyReadOnly: allowLossyReadOnly,
                      isNewlyCreated: !existed,
                      ensureTrailingNewlineOnNew: ensureTrailingNewlineOnNew)
+    }
+
+    func refreshBinaryFileSize() {
+        guard isBinaryPlaceholder else { return }
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? NSNumber {
+            byteCount = Int(min(size.int64Value, Int64(Int.max)))
+        } else {
+            byteCount = 0
+        }
     }
 
     deinit {
@@ -372,6 +391,10 @@ final class LargeFile {
 
     /// 按指定编码重新打开（仅改解读方式，不改磁盘文件）
     func reopen(encoding: TextEncoding, allowLossyReadOnly: Bool = false) {
+        if isBinaryPlaceholder {
+            refreshBinaryFileSize()
+            return
+        }
         lock.lock()
         defer { lock.unlock() }
         loadFromDisk(forcedEncoding: encoding,
@@ -887,8 +910,8 @@ final class LargeFile {
     }
 
     func save(to newURL: URL, forceUTF8: Bool = false) throws {
-        // 内容不完整时一律禁止保存（含改存 UTF-8），否则会把替换字符写进文件
-        if isReadOnlyIncomplete {
+        // 媒体只读占位或内容不完整时一律禁止按文本覆盖保存
+        if isBinaryPlaceholder || isReadOnlyIncomplete {
             throw LargeFileSaveError.readOnlyIncomplete
         }
 

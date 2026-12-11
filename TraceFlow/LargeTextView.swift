@@ -144,7 +144,7 @@ struct LargeTextView: NSViewRepresentable {
         context.coordinator.lastPreviewVisible = session.showPreview
 
         // 仅在视觉状态真正发生变化时重绘当前视口，避免拖动 Minimap 或无关状态更新导致重复绘制
-        let visualSignature = "\(session.id)|\(session.revision)|\(session.contentRevision)|\(fontSize)|\(store.wordWrap)|\(store.showLineNumbers)|\(store.showInvisibles)|\(store.enableSyntaxHighlight)|\(store.editorColorScheme.rawValue)|\(store.appThemeMode.rawValue)"
+        let visualSignature = "\(session.id)|\(session.revision)|\(session.contentRevision)|\(session.searchHighlightSignature)|\(fontSize)|\(store.wordWrap)|\(store.showLineNumbers)|\(store.showInvisibles)|\(store.enableSyntaxHighlight)|\(store.editorColorScheme.rawValue)|\(store.appThemeMode.rawValue)"
         if visualSignature != context.coordinator.lastVisualSignature {
             context.coordinator.lastVisualSignature = visualSignature
             canvas.setNeedsDisplay(canvas.bounds)
@@ -788,6 +788,10 @@ final class TextCanvasView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if #available(macOS 14.0, *) {
+            clipsToBounds = true
+        }
+        layer?.masksToBounds = true
         if let obs = resignKeyObserver {
             NotificationCenter.default.removeObserver(obs)
             resignKeyObserver = nil
@@ -844,6 +848,10 @@ final class TextCanvasView: NSView {
 
     private func commonInit() {
         wantsLayer = true
+        if #available(macOS 14.0, *) {
+            clipsToBounds = true
+        }
+        layer?.masksToBounds = true
         layer?.backgroundColor = TFNS.editorBG.cgColor
         registerForDraggedTypes([.fileURL])
 
@@ -1130,6 +1138,7 @@ final class TextCanvasView: NSView {
 
     override func layout() {
         super.layout()
+        layer?.masksToBounds = true
         updateHorizontalScroller()
     }
 

@@ -244,6 +244,7 @@ final class HotKeyRecorderModel: ObservableObject {
     func begin() {
         stop()
         recording = true
+        HotkeyManager.shared.pauseForRecording()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self else { return event }
             self.capture(event)
@@ -252,8 +253,12 @@ final class HotKeyRecorderModel: ObservableObject {
     }
 
     func stop() {
+        let wasRecording = recording
         recording = false
         if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
+        if wasRecording {
+            HotkeyManager.shared.resumeAfterRecording()
+        }
     }
 
     private func capture(_ event: NSEvent) {
@@ -576,7 +581,7 @@ struct ClipboardSettingsView: View {
 
             TFSection(title: "导入历史数据") {
                 TFRow(label: "从剪贴板数据库导入",
-                      helper: "支持 TraceFlow 迁移包（.zip / traceflow.sqlite）与 Paste for Mac（Paste 2.db）。选择 .zip 迁移包将自动恢复图片、富文本与缩略图；选择 Paste 2.db 且同目录包含 .Paste 2_SUPPORT/_EXTERNAL_DATA 时亦自动还原高清附件。") {
+                      helper: "支持 TraceFlow 迁移包（.zip / traceflow.sqlite）与 Paste 2.db。选择 .zip 迁移包将自动恢复图片、富文本与缩略图；选择 Paste 2.db 且同目录包含 .Paste 2_SUPPORT/_EXTERNAL_DATA 时亦自动还原高清附件。") {
                     TFButton(title: store.isImportingHistory ? "导入中…" : "选择备份 / 数据库…") {
                         chooseImportDatabase()
                     }

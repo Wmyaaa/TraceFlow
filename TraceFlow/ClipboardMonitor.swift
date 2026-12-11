@@ -20,11 +20,18 @@ final class ClipboardMonitor {
         NotificationCenter.default.addObserver(
             forName: Self.didWriteSelfPasteboardNotification,
             object: nil,
-            queue: .main
+            queue: nil
         ) { [weak self] _ in
-            let current = NSPasteboard.general.changeCount
-            self?.ignoreChangeCount = current
-            self?.lastChange = current
+            let apply = {
+                let current = NSPasteboard.general.changeCount
+                self?.ignoreChangeCount = current
+                self?.lastChange = current
+            }
+            if Thread.isMainThread {
+                apply()
+            } else {
+                DispatchQueue.main.async(execute: apply)
+            }
         }
     }
 
@@ -57,7 +64,6 @@ final class ClipboardMonitor {
         let front = NSWorkspace.shared.frontmostApplication
         let sourceName = front?.localizedName ?? "未知来源"
         let bundleID = front?.bundleIdentifier ?? ""
-        guard bundleID != Bundle.main.bundleIdentifier else { return }
 
         guard let payload = readPayload(from: pasteboard) else { return }
 
